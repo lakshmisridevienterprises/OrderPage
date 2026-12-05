@@ -19,6 +19,12 @@ class ApiController {
   @GetMapping("/towns") List<Town> towns(){return em.createQuery("from Town t order by t.name",Town.class).getResultList();}
   @GetMapping("/customers") List<Customer> customers(@RequestParam Long townId){return em.createQuery("from Customer c where c.town.id=:id order by c.name",Customer.class).setParameter("id",townId).getResultList();}
   @GetMapping("/products") List<Product> products(){return em.createQuery("from Product p order by p.name",Product.class).getResultList();}
+  @GetMapping("/orders") List<OrderSummary> orders(){
+    List<TeaOrder> orders=em.createQuery("select o from TeaOrder o join fetch o.customer c join fetch c.town order by o.createdAt desc",TeaOrder.class).getResultList();
+    return orders.stream().map(o -> new OrderSummary(o.id,o.customer.name,o.customer.town.name,o.customer.phone,o.notes,o.total,o.createdAt,
+      em.createQuery("from OrderLine l join fetch l.product where l.order.id=:orderId",OrderLine.class).setParameter("orderId",o.id).getResultList().stream()
+        .map(l -> new OrderItemSummary(l.product.name,l.product.packSize,l.quantity,l.unitPrice,l.lineTotal)).toList())).toList();
+  }
   @PostMapping("/orders") @ResponseStatus(HttpStatus.CREATED) @Transactional OrderResponse create(@Valid @RequestBody CreateOrder request){
     Customer customer=em.find(Customer.class,request.customerId()); if(customer==null) throw new IllegalArgumentException("Customer was not found");
     TeaOrder order=new TeaOrder(); order.customer=customer; order.notes=request.notes(); order.createdAt=LocalDateTime.now(); order.total=BigDecimal.ZERO; em.persist(order);
@@ -30,4 +36,5 @@ class ApiController {
 record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@Valid LineRequest> lines){}
 record LineRequest(@NotNull Long productId,@Min(1) int quantity){}
 record OrderResponse(Long id,BigDecimal total,String message){}
-
+record OrderSummary(Long id,String customerName,String townName,String phone,String notes,BigDecimal total,LocalDateTime createdAt,List<OrderItemSummary> lines){}
+record OrderItemSummary(String productName,String packSize,int quantity,BigDecimal unitPrice,BigDecimal lineTotal){}
