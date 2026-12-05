@@ -1,0 +1,32 @@
+package com.lakshmisridevi.teaorder;
+
+import jakarta.persistence.*;
+import jakarta.transaction.Transactional;
+import org.springframework.stereotype.Component;
+import java.math.BigDecimal;
+import java.util.List;
+
+@Component
+class OrderRepository {
+  @PersistenceContext private EntityManager em;
+  @Transactional public void seedIfEmpty() {
+    if (((Number) em.createQuery("select count(t) from Town t").getSingleResult()).longValue() > 0) return;
+    Town chennai = new Town("Chennai"), madurai = new Town("Madurai"), coimbatore = new Town("Coimbatore");
+    em.persist(chennai); em.persist(madurai); em.persist(coimbatore);
+    em.persist(new Customer("Anitha Stores", "98765 43210", "12, Market Road", chennai));
+    em.persist(new Customer("Sri Lakshmi Mart", "98412 34567", "48, Anna Nagar", chennai));
+    em.persist(new Customer("Meenakshi Traders", "98940 56789", "3, South Masi Street", madurai));
+    em.persist(new Customer("Kovai Tea Point", "97890 12345", "82, Gandhipuram", coimbatore));
+    em.persist(new Product("Premium Dust Tea", "500 g", new BigDecimal("180.00")));
+    em.persist(new Product("Classic Leaf Tea", "1 kg", new BigDecimal("320.00")));
+    em.persist(new Product("Masala Chai", "250 g", new BigDecimal("115.00")));
+    em.persist(new Product("Cardamom Tea", "250 g", new BigDecimal("145.00")));
+  }
+}
+
+@Entity class Town { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; String name; Town(){} Town(String name){this.name=name;} public Long getId(){return id;} public String getName(){return name;} }
+@Entity class Customer { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; String name; String phone; String address; @ManyToOne Town town; Customer(){} Customer(String n,String p,String a,Town t){name=n;phone=p;address=a;town=t;} public Long getId(){return id;} public String getName(){return name;} public String getPhone(){return phone;} public String getAddress(){return address;} }
+@Entity class Product { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; String name; String packSize; BigDecimal price; Product(){} Product(String n,String s,BigDecimal p){name=n;packSize=s;price=p;} public Long getId(){return id;} public String getName(){return name;} public String getPackSize(){return packSize;} public BigDecimal getPrice(){return price;} }
+@Entity(name="TeaOrder") class TeaOrder { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; @ManyToOne Customer customer; String notes; BigDecimal total; java.time.LocalDateTime createdAt=java.time.LocalDateTime.now(); TeaOrder(){} }
+@Entity class OrderLine { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; @ManyToOne TeaOrder order; @ManyToOne Product product; int quantity; BigDecimal unitPrice; BigDecimal lineTotal; OrderLine(){} }
+
