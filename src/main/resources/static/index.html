@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Leafline | Order Desk</title><link rel="stylesheet" href="/styles.css"></head><body>
+<main><aside><div class="brand"><span>✦</span> LEAFLINE</div><p class="eyebrow">TELECALLER CONSOLE</p><nav><a class="active">⌁ &nbsp; Create order</a><a>◷ &nbsp; Recent orders</a><a>♙ &nbsp; Customers</a></nav><div class="agent"><div>AK</div><span><b>Anjali Kumar</b><small>Order Executive</small></span></div></aside>
+<section class="workspace"><header><div><p class="eyebrow">ORDER MANAGEMENT</p><h1>Create a new order</h1><p class="sub">Capture the customer’s requirements while you’re on the call.</p></div><div class="date" id="today"></div></header>
+<div class="progress"><span class="on">1 <b>Customer</b></span><i></i><span>2 <b>Products</b></span><i></i><span>3 <b>Confirm</b></span></div>
+<div class="grid"><section class="card details"><div class="card-title"><div><p class="eyebrow">CALL DETAILS</p><h2>Who are you speaking with?</h2></div><span class="status">● Live order</span></div>
+<label>Town<select id="town"><option value="">Select town</option></select></label>
+<label>Customer<select id="customer" disabled><option value="">Choose town first</option></select></label>
+<div id="customerInfo" class="customer-info hidden"></div>
+<hr><div class="product-header"><div><p class="eyebrow">ORDER ITEMS</p><h2>Tea products</h2></div><button id="addItem" class="secondary">+ Add product</button></div><div id="lines"></div><label>Call notes <textarea id="notes" placeholder="Add delivery preference, payment note, or other details…"></textarea></label></section>
+<aside class="card summary"><p class="eyebrow">ORDER SUMMARY</p><h2>Your order</h2><div id="empty" class="empty">Your selected tea products will appear here.</div><div id="summaryLines"></div><div class="total"><span>Total amount</span><strong id="total">₹0.00</strong></div><button id="create" disabled>Create order <span>→</span></button><p class="hint">Orders are saved securely to your order desk.</p></aside></div></section></main><div id="toast" class="toast"></div><script src="/app.js"></script></body></html>
+
