@@ -10,6 +10,7 @@ Requirements: Java 21 and Maven 3.9+.
 mvn spring-boot:run
 ```
 
-Open http://localhost:8080. The H2 database console is at http://localhost:8080/h2-console (JDBC URL: `jdbc:h2:file:./data/teaorders`, user `sa`, blank password).
+Set `DATABASE_URL` to your PostgreSQL JDBC URL (for example `jdbc:postgresql://HOST:PORT/DATABASE?sslmode=require`) and set `DATABASE_USERNAME` and `DATABASE_PASSWORD` in your environment or Codespace secrets. Never commit credentials. Open http://localhost:8080. Hibernate creates or updates the application tables at startup.
 
 Sample towns, customers, and tea products are loaded automatically on first start.
+
