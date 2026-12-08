@@ -1,2 +1,2 @@
-.logout-form{margin:0 0 0 auto}.logout-button{border:1px solid #aec8b6;border-radius:7px;background:#f7fbf6;color:#285b46;padding:9px 14px;font:600 12px 'DM Sans',sans-serif;cursor:pointer}.logout-button:disabled{opacity:.5}
+.logout-form{margin:0 0 0 16px}.signed-in{margin-left:auto;color:#587068;font:600 12px 'DM Sans',sans-serif}.logout-button{border:1px solid #aec8b6;border-radius:7px;background:#f7fbf6;color:#285b46;padding:9px 14px;font:600 12px 'DM Sans',sans-serif;cursor:pointer}.logout-button:disabled{opacity:.5}@media(max-width:600px){.signed-in{font-size:10px}.logout-form{margin-left:8px}}
 
