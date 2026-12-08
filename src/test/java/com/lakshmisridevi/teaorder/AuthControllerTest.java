@@ -30,6 +30,10 @@ class AuthControllerTest {
     mvc.perform(post("/signup").param("username", "salesperson").param("password", "testpass123"))
       .andExpect(status().isForbidden());
   }
+  @Test void incorrectCredentialsReturnToLoginWithError() throws Exception {
+    mvc.perform(post("/login").with(csrf()).param("username", "unknown").param("password", "wrongpassword"))
+      .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?error"));
+  }
   @Test void storesHashedPasswordOnSignup() throws Exception {
     mvc.perform(post("/signup").with(csrf()).param("username", "SalesPerson").param("password", "testpass123"))
       .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?registered"));

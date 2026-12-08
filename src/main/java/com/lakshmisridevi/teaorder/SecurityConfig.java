@@ -26,7 +26,7 @@ class SecurityConfig {
     return http.authorizeHttpRequests(auth -> auth
         .requestMatchers("/login", "/signup", "/login.html", "/signup.html", "/auth.css", "/auth.js", "/auth/csrf", "/zzz-logo.jpeg", "/error").permitAll()
         .anyRequest().authenticated())
-      .formLogin(form -> form.loginPage("/login").defaultSuccessUrl("/", true).permitAll())
+      .formLogin(form -> form.loginPage("/login").failureUrl("/login?error").defaultSuccessUrl("/", true).permitAll())
       .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
       .exceptionHandling(e -> e.defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), new AntPathRequestMatcher("/api/**")))
       .httpBasic(Customizer.withDefaults()).build();
