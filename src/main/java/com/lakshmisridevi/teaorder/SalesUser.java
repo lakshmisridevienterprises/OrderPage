@@ -1,0 +1,14 @@
+package com.lakshmisridevi.teaorder;
+
+import jakarta.persistence.*;
+
+@Entity
+@Table(name = "sales_users", uniqueConstraints = @UniqueConstraint(columnNames = "username"))
+class SalesUser {
+  @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id;
+  @Column(nullable = false, length = 50) String username;
+  @Column(name = "password_hash", nullable = false) String passwordHash;
+  protected SalesUser() {}
+  SalesUser(String username, String passwordHash) { this.username = username; this.passwordHash = passwordHash; }
+}
+
