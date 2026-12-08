@@ -24,7 +24,7 @@ class ApiController {
   @GetMapping("/products") List<Product> products(){return em.createQuery("from Product p order by p.name",Product.class).getResultList();}
   @GetMapping("/orders") List<OrderSummary> orders(){
     List<TeaOrder> orders=em.createQuery("select o from TeaOrder o join fetch o.customer c join fetch c.town order by o.createdAt desc",TeaOrder.class).getResultList();
-    return orders.stream().map(o -> new OrderSummary(o.id,o.customer.id,o.customer.town.id,o.customer.name,o.customer.town.name,o.customer.phone,o.notes,o.total,o.createdAt,o.createdBy,o.paymentStatus,o.receivedBy,o.receivedAt,
+    return orders.stream().map(o -> new OrderSummary(o.id,o.customer.id,o.customer.town.id,o.customer.name,o.customer.town.name,o.customer.phone,o.notes,o.total,o.createdAt,o.createdBy,o.paymentStatus,o.paymentMethod,o.receivedBy,o.receivedAt,
       em.createQuery("from OrderLine l join fetch l.product where l.order.id=:orderId",OrderLine.class).setParameter("orderId",o.id).getResultList().stream()
         .map(l -> new OrderItemSummary(l.product.name,l.product.packSize,l.quantity,l.unitPrice,l.lineTotal)).toList())).toList();
   }
@@ -34,9 +34,9 @@ class ApiController {
     for(LineRequest input:request.lines()) { Product p=em.find(Product.class,input.productId()); if(p==null) throw new IllegalArgumentException("Product was not found"); BigDecimal price=input.unitPrice()==null?p.price:input.unitPrice(); OrderLine l=new OrderLine(); l.order=order;l.product=p;l.quantity=input.quantity();l.unitPrice=price;l.lineTotal=price.multiply(BigDecimal.valueOf(input.quantity())); order.total=order.total.add(l.lineTotal);em.persist(l); }
     em.flush(); return new OrderResponse(order.id,order.total,"Order #"+order.id+" created successfully");
   }
-  @PostMapping("/orders/{id}/receive") @Transactional java.util.Map<String,String> receive(@PathVariable Long id, Principal principal){
-    int changed=em.createQuery("update TeaOrder o set o.paymentStatus='RECEIVED', o.receivedBy=:user, o.receivedAt=:time where o.id=:id and o.receivedAt is null")
-      .setParameter("user",principal.getName()).setParameter("time",LocalDateTime.now()).setParameter("id",id).executeUpdate();
+  @PostMapping("/orders/{id}/receive") @Transactional java.util.Map<String,String> receive(@PathVariable Long id, @Valid @RequestBody ReceivePayment request, Principal principal){
+    int changed=em.createQuery("update TeaOrder o set o.paymentStatus='RECEIVED', o.paymentMethod=:method, o.receivedBy=:user, o.receivedAt=:time where o.id=:id and o.receivedAt is null and (o.paymentStatus is null or o.paymentStatus <> 'RECEIVED')")
+      .setParameter("method",request.paymentMethod().name()).setParameter("user",principal.getName()).setParameter("time",LocalDateTime.now()).setParameter("id",id).executeUpdate();
     if(changed==0) throw new IllegalArgumentException("Order was not found or has already been marked received");
     return java.util.Map.of("message","Payment marked as received");
   }
@@ -45,7 +45,9 @@ class ApiController {
 record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@Valid LineRequest> lines){}
 record LineRequest(@NotNull Long productId,@Min(1) int quantity,@DecimalMin(value="0.00",inclusive=true) BigDecimal unitPrice){}
 record OrderResponse(Long id,BigDecimal total,String message){}
-record OrderSummary(Long id,Long customerId,Long townId,String customerName,String townName,String phone,String notes,BigDecimal total,LocalDateTime createdAt,String createdBy,String paymentStatus,String receivedBy,LocalDateTime receivedAt,List<OrderItemSummary> lines){}
+enum PaymentMethod { CASH, UPI }
+record ReceivePayment(@NotNull PaymentMethod paymentMethod){}
+record OrderSummary(Long id,Long customerId,Long townId,String customerName,String townName,String phone,String notes,BigDecimal total,LocalDateTime createdAt,String createdBy,String paymentStatus,String paymentMethod,String receivedBy,LocalDateTime receivedAt,List<OrderItemSummary> lines){}
 record OrderItemSummary(String productName,String packSize,int quantity,BigDecimal unitPrice,BigDecimal lineTotal){}
 
 

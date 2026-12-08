@@ -21,8 +21,15 @@ class OrderAttributionTest {
   @Test void receivedPaymentUsesAuthenticatedUserAndRejectsRepeat() {
     EntityManager em=mock(EntityManager.class); Query q=mock(Query.class,RETURNS_SELF);ApiController api=new ApiController();api.em=em;
     when(em.createQuery(startsWith("update TeaOrder"))).thenReturn(q);when(q.executeUpdate()).thenReturn(1,0);
-    api.receive(7L,()->"receiver");verify(q).setParameter("user","receiver");
-    assertThrows(IllegalArgumentException.class,()->api.receive(7L,()->"receiver"));
+    api.receive(7L,new ReceivePayment(PaymentMethod.UPI),()->"receiver");verify(q).setParameter("user","receiver");verify(q).setParameter("method","UPI");
+    assertThrows(IllegalArgumentException.class,()->api.receive(7L,new ReceivePayment(PaymentMethod.CASH),()->"receiver"));
+  }
+  @Test void paymentTypeIsRequired() {
+    try (var factory=jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+      assertFalse(factory.getValidator().validate(new ReceivePayment(null)).isEmpty());
+      assertTrue(factory.getValidator().validate(new ReceivePayment(PaymentMethod.CASH)).isEmpty());
+      assertTrue(factory.getValidator().validate(new ReceivePayment(PaymentMethod.UPI)).isEmpty());
+    }
   }
 }
 
