@@ -18,5 +18,4 @@ Sample towns, customers, and tea products are loaded automatically on first star
 
 Sign in at `/login` or create a username and password at `/signup`. The `sales_users` table is created on startup, and passwords are stored as BCrypt hashes. Signup is open to anyone who can access the application; everyone who signs up can access all sales data. There is no password reset.
 
-For temporary testing only, set `APP_DEMO_USER_ENABLED=true` when starting the app. This creates username `salesdemo` with password `TeaDemo@2026` if the username does not already exist. Turning the flag off stops automatic creation but does not remove an existing demo account; delete the account from `sales_users` after testing. Do not enable a public test account for normal business use.
 
