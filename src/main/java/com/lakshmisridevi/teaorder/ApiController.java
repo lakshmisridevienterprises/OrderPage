@@ -28,9 +28,11 @@ class ApiController {
     if(townName.isBlank()) throw new IllegalArgumentException("Town is required");
     List<Town> matches=em.createQuery("from Town t where lower(trim(t.name))=lower(:name) order by t.id",Town.class).setParameter("name",townName).setMaxResults(1).getResultList();
     Town town;if(matches.isEmpty()){town=new Town(townName);em.persist(town);}else town=matches.get(0);
-    Customer customer=new Customer(request.name().trim(),request.phone().trim(),request.address().trim(),town);em.persist(customer);em.flush();
-    return new CustomerResponse(customer.id,customer.name,customer.phone,customer.address,town.id,town.name);
+    Customer customer=new Customer(request.name().trim(),request.phone().trim(),request.address().trim(),town);
+    customer.secondPhone=trimOptional(request.secondPhone());customer.shopName=trimOptional(request.shopName());customer.referenceName=trimOptional(request.referenceName());em.persist(customer);em.flush();
+    return new CustomerResponse(customer.id,customer.name,customer.phone,customer.secondPhone,customer.shopName,customer.referenceName,customer.address,town.id,town.name);
   }
+  private static String trimOptional(String value){return value==null||value.isBlank()?null:value.trim();}
   @GetMapping("/products") List<Product> products(){return em.createQuery("from Product p order by p.name",Product.class).getResultList();}
   @GetMapping("/orders") List<OrderSummary> orders(){
     List<TeaOrder> orders=em.createQuery("select o from TeaOrder o join fetch o.customer c join fetch c.town order by o.createdAt desc",TeaOrder.class).getResultList();
@@ -53,8 +55,8 @@ class ApiController {
   @ResponseStatus(HttpStatus.BAD_REQUEST) @ExceptionHandler({IllegalArgumentException.class}) java.util.Map<String,String> invalid(Exception e){return java.util.Map.of("message",e.getMessage());}
 }
 record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@Valid LineRequest> lines){}
-record CreateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@NotBlank @Size(max=250) String address,@NotBlank @Size(max=120) String town){}
-record CustomerResponse(Long id,String name,String phone,String address,Long townId,String townName){}
+record CreateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@NotBlank @Size(max=250) String address,@NotBlank @Size(max=120) String town,@Size(max=50) String secondPhone,@Size(max=200) String shopName,@Size(max=200) String referenceName){}
+record CustomerResponse(Long id,String name,String phone,String secondPhone,String shopName,String referenceName,String address,Long townId,String townName){}
 record LineRequest(@NotNull Long productId,@Min(1) int quantity,@DecimalMin(value="0.00",inclusive=true) BigDecimal unitPrice){}
 record OrderResponse(Long id,BigDecimal total,String message){}
 enum PaymentMethod { CASH, UPI }
