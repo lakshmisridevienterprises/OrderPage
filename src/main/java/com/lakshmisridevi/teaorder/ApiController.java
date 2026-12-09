@@ -27,7 +27,7 @@ class ApiController {
   @PersistenceContext EntityManager em;
   @GetMapping("/me") java.util.Map<String,String> me(Principal principal){return java.util.Map.of("username",principal.getName());}
   @GetMapping("/towns") List<Town> towns(){return em.createQuery("from Town t order by t.name",Town.class).getResultList();}
-  @GetMapping("/customers") List<Customer> customers(@RequestParam Long townId){return em.createQuery("from Customer c where c.town.id=:id order by c.name",Customer.class).setParameter("id",townId).getResultList();}
+  @GetMapping("/customers") List<Customer> customers(@RequestParam Long townId){return em.createQuery("from Customer c where c.town.id=:id and (c.archived is null or c.archived=false) order by c.name",Customer.class).setParameter("id",townId).getResultList();}
   @PostMapping("/customers") @ResponseStatus(HttpStatus.CREATED) @Transactional CustomerResponse createCustomer(@Valid @RequestBody CreateCustomer request){
     String townName=request.town().trim().replaceAll("\\s+"," ");
     if(townName.isBlank()) throw new IllegalArgumentException("Town is required");
@@ -38,7 +38,11 @@ class ApiController {
     return new CustomerResponse(customer.id,customer.name,customer.phone,customer.secondPhone,customer.shopName,customer.referenceName,customer.address,town.id,town.name);
   }
   private static String trimOptional(String value){return value==null||value.isBlank()?null:value.trim();}
-  @GetMapping("/products") List<Product> products(){return em.createQuery("from Product p order by p.name",Product.class).getResultList();}
+  @GetMapping("/products") List<Product> products(){return em.createQuery("from Product p where p.archived is null or p.archived=false order by p.name",Product.class).getResultList();}
+  @PatchMapping("/customers/{id}") @Transactional Map<String,String> renameCustomer(@PathVariable Long id,@Valid @RequestBody RenameRequest request){Customer c=em.find(Customer.class,id,LockModeType.PESSIMISTIC_WRITE);if(c==null||Boolean.TRUE.equals(c.archived))throw new IllegalArgumentException("Customer not found");c.name=request.name().trim().replaceAll("\\s+"," ");return Map.of("message","Customer name updated");}
+  @DeleteMapping("/customers/{id}") @Transactional Map<String,String> deleteCustomer(@PathVariable Long id){Customer c=em.find(Customer.class,id,LockModeType.PESSIMISTIC_WRITE);if(c==null||Boolean.TRUE.equals(c.archived))throw new IllegalArgumentException("Customer not found");List<TeaOrder> open=em.createQuery("from TeaOrder o where o.customer.id=:id and (o.paymentStatus is null or o.paymentStatus in ('PENDING','PARTIAL'))",TeaOrder.class).setParameter("id",id).getResultList();for(TeaOrder o:open)if(o.paymentStatus==null||o.total.subtract(allocated(o.id)).signum()>0)throw new IllegalArgumentException("Customer cannot be deleted while there is an outstanding or unconfirmed balance");c.archived=true;return Map.of("message","Customer removed");}
+  @PatchMapping("/products/{id}") @Transactional Map<String,String> renameProduct(@PathVariable Long id,@Valid @RequestBody RenameRequest request){Product p=em.find(Product.class,id,LockModeType.PESSIMISTIC_WRITE);if(p==null||Boolean.TRUE.equals(p.archived))throw new IllegalArgumentException("Product not found");p.name=request.name().trim().replaceAll("\\s+"," ");return Map.of("message","Product name updated");}
+  @DeleteMapping("/products/{id}") @Transactional Map<String,String> deleteProduct(@PathVariable Long id){Product p=em.find(Product.class,id,LockModeType.PESSIMISTIC_WRITE);if(p==null||Boolean.TRUE.equals(p.archived))throw new IllegalArgumentException("Product not found");if(p.getStockQuantity()!=0)throw new IllegalArgumentException("Product cannot be removed while it has stock");p.archived=true;return Map.of("message","Product removed");}
   @PostMapping("/products") @ResponseStatus(HttpStatus.CREATED) @Transactional Product createProduct(@Valid @RequestBody CreateProduct request){
     String name=request.name().trim().replaceAll("\\s+"," "), unit=request.packSize().trim().replaceAll("\\s+"," ");
     List<Product> matches=em.createQuery("from Product p where lower(trim(p.name))=lower(:name) and lower(trim(p.packSize))=lower(:unit)",Product.class).setParameter("name",name).setParameter("unit",unit).setMaxResults(1).getResultList();
@@ -52,16 +56,16 @@ class ApiController {
         .map(l -> new OrderItemSummary(l.product.name,l.product.packSize,l.quantity,l.unitPrice,l.lineTotal)).toList())).toList();
   }
   @PostMapping("/orders") @ResponseStatus(HttpStatus.CREATED) @Transactional OrderResponse create(@Valid @RequestBody CreateOrder request, Principal principal){
-    Customer customer=em.find(Customer.class,request.customerId()); if(customer==null) throw new IllegalArgumentException("Customer was not found");
+    Customer customer=em.find(Customer.class,request.customerId(),LockModeType.PESSIMISTIC_WRITE); if(customer==null||Boolean.TRUE.equals(customer.archived)) throw new IllegalArgumentException("Customer was not found");
     Map<Long,Long> quantities=new TreeMap<>(); for(LineRequest line:request.lines()) quantities.merge(line.productId(),(long)line.quantity(),Long::sum);
-    Map<Long,Product> locked=new TreeMap<>(); for(var entry:quantities.entrySet()){Product p=em.find(Product.class,entry.getKey(),LockModeType.PESSIMISTIC_WRITE); if(p==null) throw new IllegalArgumentException("Product was not found"); if(p.getStockQuantity()<entry.getValue()) throw new IllegalArgumentException("Not enough stock for "+p.name+": "+p.getStockQuantity()+" available, "+entry.getValue()+" needed. Record a purchase first."); locked.put(entry.getKey(),p);}
+    Map<Long,Product> locked=new TreeMap<>(); for(var entry:quantities.entrySet()){Product p=em.find(Product.class,entry.getKey(),LockModeType.PESSIMISTIC_WRITE); if(p==null||Boolean.TRUE.equals(p.archived)) throw new IllegalArgumentException("Product was not found"); if(p.getStockQuantity()<entry.getValue()) throw new IllegalArgumentException("Not enough stock for "+p.name+": "+p.getStockQuantity()+" available, "+entry.getValue()+" needed. Record a purchase first."); locked.put(entry.getKey(),p);}
     TeaOrder order=new TeaOrder(); order.customer=customer; order.notes=request.notes(); order.createdAt=LocalDateTime.now(); order.createdBy=principal.getName(); order.paymentStatus="PENDING"; order.total=BigDecimal.ZERO; em.persist(order);
     for(var entry:quantities.entrySet()){Product p=locked.get(entry.getKey());p.stockQuantity=p.getStockQuantity()-entry.getValue();}
     for(LineRequest input:request.lines()) { Product p=locked.get(input.productId()); BigDecimal price=input.unitPrice()==null?p.price:input.unitPrice(); OrderLine l=new OrderLine(); l.order=order;l.product=p;l.quantity=input.quantity();l.unitPrice=price;l.lineTotal=price.multiply(BigDecimal.valueOf(input.quantity())); order.total=order.total.add(l.lineTotal);em.persist(l); StockMovement movement=new StockMovement(); movement.product=p;movement.movementType="SALE";movement.quantity=input.quantity();movement.unitPrice=price;movement.partyName=customer.name;movement.transactionDate=LocalDate.now(ZoneId.of("Asia/Kolkata"));movement.createdAt=LocalDateTime.now();movement.createdBy=principal.getName();movement.saleOrder=order;em.persist(movement); }
     em.flush(); return new OrderResponse(order.id,order.total,"Order #"+order.id+" created successfully");
   }
   @PostMapping("/stock/purchases") @ResponseStatus(HttpStatus.CREATED) @Transactional Map<String,String> purchase(@Valid @RequestBody PurchaseRequest input,Principal principal){
-    Product p=em.find(Product.class,input.productId(),LockModeType.PESSIMISTIC_WRITE);if(p==null)throw new IllegalArgumentException("Product was not found");
+    Product p=em.find(Product.class,input.productId(),LockModeType.PESSIMISTIC_WRITE);if(p==null||Boolean.TRUE.equals(p.archived))throw new IllegalArgumentException("Product was not found");
     try {p.stockQuantity=Math.addExact(p.getStockQuantity(),input.quantity());} catch(ArithmeticException e){throw new IllegalArgumentException("Quantity is too large");}
     StockMovement movement=new StockMovement();movement.product=p;movement.movementType="PURCHASE";movement.quantity=input.quantity();movement.unitPrice=input.unitPrice();movement.partyName=input.supplier().trim();movement.transactionDate=input.transactionDate();movement.createdAt=LocalDateTime.now();movement.createdBy=principal.getName();em.persist(movement);
     return Map.of("message","Purchase recorded and stock updated");
@@ -69,7 +73,7 @@ class ApiController {
   @GetMapping("/stock/movements") List<StockMovementSummary> movements(){return em.createQuery("select m from StockMovement m join fetch m.product left join fetch m.saleOrder order by m.transactionDate desc, m.id desc",StockMovement.class).getResultList().stream().map(m->new StockMovementSummary(m.id,m.product.id,m.product.name,m.product.packSize,m.movementType,m.quantity,m.unitPrice,m.partyName,m.transactionDate,m.createdBy,m.saleOrder==null?null:m.saleOrder.id)).toList();}
   private BigDecimal allocated(Long id){BigDecimal amount=em.createQuery("select coalesce(sum(a.amount),0) from PaymentAllocation a where a.saleOrder.id=:id",BigDecimal.class).setParameter("id",id).getSingleResult();return amount==null?BigDecimal.ZERO:amount;}
   @GetMapping("/accounts") List<AccountSummary> accounts(){
-    List<Customer> customers=em.createQuery("select c from Customer c join fetch c.town order by c.name",Customer.class).getResultList();
+    List<Customer> customers=em.createQuery("select c from Customer c join fetch c.town where c.archived is null or c.archived=false order by c.name",Customer.class).getResultList();
     return customers.stream().map(c->{BigDecimal balance=em.createQuery("from TeaOrder o where o.customer.id=:id and o.paymentStatus in ('PENDING','PARTIAL')",TeaOrder.class).setParameter("id",c.id).getResultList().stream().map(o->o.total.subtract(allocated(o.id))).reduce(BigDecimal.ZERO,BigDecimal::add);return new AccountSummary(c.id,c.name,c.shopName,c.town.name,c.phone,balance);}).toList();
   }
   @GetMapping("/payments") List<PaymentSummary> payments(){
@@ -96,6 +100,7 @@ class ApiController {
   @ResponseStatus(HttpStatus.BAD_REQUEST) @ExceptionHandler({IllegalArgumentException.class}) java.util.Map<String,String> invalid(Exception e){return java.util.Map.of("message",e.getMessage());}
 }
 record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@Valid LineRequest> lines){}
+record RenameRequest(@NotBlank @Size(max=200) String name){}
 record CreateProduct(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=100) String packSize,@NotNull @DecimalMin("0.00") @jakarta.validation.constraints.Digits(integer=12,fraction=2) BigDecimal price){}
 record CreateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@NotBlank @Size(max=250) String address,@NotBlank @Size(max=120) String town,@Size(max=50) String secondPhone,@Size(max=200) String shopName,@Size(max=200) String referenceName){}
 record CustomerResponse(Long id,String name,String phone,String secondPhone,String shopName,String referenceName,String address,Long townId,String townName){}

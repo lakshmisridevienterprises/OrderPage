@@ -13,14 +13,14 @@ class OrderAttributionTest {
   @Test void newOrderRecordsAuthenticatedSalespersonAndPendingPayment() {
     EntityManager em=mock(EntityManager.class); ApiController api=new ApiController();api.em=em;
     Customer customer=new Customer();Product product=new Product();product.price=new BigDecimal("100.00");product.stockQuantity=10L;
-    when(em.find(Customer.class,1L)).thenReturn(customer);when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
+    when(em.find(Customer.class,1L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
     api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,2,new BigDecimal("75.00")))),()->"salesperson");
     ArgumentCaptor<Object> saved=ArgumentCaptor.forClass(Object.class);verify(em,times(3)).persist(saved.capture());
     TeaOrder order=(TeaOrder)saved.getAllValues().get(0);assertEquals("salesperson",order.createdBy);assertEquals("PENDING",order.paymentStatus);assertEquals(new BigDecimal("150.00"),order.total);
   }
   @Test void insufficientStockBlocksTheWholeSale() {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Customer customer=new Customer();Product product=new Product();product.name="Tea";product.stockQuantity=3L;
-    when(em.find(Customer.class,1L)).thenReturn(customer);when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
+    when(em.find(Customer.class,1L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
     assertThrows(IllegalArgumentException.class,()->api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,2,BigDecimal.ONE),new LineRequest(2L,2,BigDecimal.ONE))),()->"seller"));
     verify(em,never()).persist(any());assertEquals(3L,product.stockQuantity);
   }
