@@ -39,6 +39,12 @@ class ApiController {
   }
   private static String trimOptional(String value){return value==null||value.isBlank()?null:value.trim();}
   @GetMapping("/products") List<Product> products(){return em.createQuery("from Product p order by p.name",Product.class).getResultList();}
+  @PostMapping("/products") @ResponseStatus(HttpStatus.CREATED) @Transactional Product createProduct(@Valid @RequestBody CreateProduct request){
+    String name=request.name().trim().replaceAll("\\s+"," "), unit=request.packSize().trim().replaceAll("\\s+"," ");
+    List<Product> matches=em.createQuery("from Product p where lower(trim(p.name))=lower(:name) and lower(trim(p.packSize))=lower(:unit)",Product.class).setParameter("name",name).setParameter("unit",unit).setMaxResults(1).getResultList();
+    if(!matches.isEmpty())throw new IllegalArgumentException("A product with this name and unit already exists");
+    Product product=new Product(name,unit,request.price());product.stockQuantity=0L;em.persist(product);em.flush();return product;
+  }
   @GetMapping("/orders") List<OrderSummary> orders(){
     List<TeaOrder> orders=em.createQuery("select o from TeaOrder o join fetch o.customer c join fetch c.town order by o.createdAt desc",TeaOrder.class).getResultList();
     return orders.stream().map(o -> new OrderSummary(o.id,o.customer.id,o.customer.town.id,o.customer.name,o.customer.town.name,o.customer.phone,o.notes,o.total,o.createdAt,o.createdBy,o.paymentStatus,o.paymentMethod,o.receivedBy,o.receivedAt,
@@ -70,6 +76,7 @@ class ApiController {
   @ResponseStatus(HttpStatus.BAD_REQUEST) @ExceptionHandler({IllegalArgumentException.class}) java.util.Map<String,String> invalid(Exception e){return java.util.Map.of("message",e.getMessage());}
 }
 record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@Valid LineRequest> lines){}
+record CreateProduct(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=100) String packSize,@NotNull @DecimalMin("0.00") @jakarta.validation.constraints.Digits(integer=12,fraction=2) BigDecimal price){}
 record CreateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@NotBlank @Size(max=250) String address,@NotBlank @Size(max=120) String town,@Size(max=50) String secondPhone,@Size(max=200) String shopName,@Size(max=200) String referenceName){}
 record CustomerResponse(Long id,String name,String phone,String secondPhone,String shopName,String referenceName,String address,Long townId,String townName){}
 record LineRequest(@NotNull Long productId,@Min(1) int quantity,@DecimalMin(value="0.00",inclusive=true) BigDecimal unitPrice){}
