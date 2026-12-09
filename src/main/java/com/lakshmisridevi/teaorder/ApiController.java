@@ -67,8 +67,28 @@ class ApiController {
     return Map.of("message","Purchase recorded and stock updated");
   }
   @GetMapping("/stock/movements") List<StockMovementSummary> movements(){return em.createQuery("select m from StockMovement m join fetch m.product left join fetch m.saleOrder order by m.transactionDate desc, m.id desc",StockMovement.class).getResultList().stream().map(m->new StockMovementSummary(m.id,m.product.id,m.product.name,m.product.packSize,m.movementType,m.quantity,m.unitPrice,m.partyName,m.transactionDate,m.createdBy,m.saleOrder==null?null:m.saleOrder.id)).toList();}
+  private BigDecimal allocated(Long id){BigDecimal amount=em.createQuery("select coalesce(sum(a.amount),0) from PaymentAllocation a where a.saleOrder.id=:id",BigDecimal.class).setParameter("id",id).getSingleResult();return amount==null?BigDecimal.ZERO:amount;}
+  @GetMapping("/accounts") List<AccountSummary> accounts(){
+    List<Customer> customers=em.createQuery("select c from Customer c join fetch c.town order by c.name",Customer.class).getResultList();
+    return customers.stream().map(c->{BigDecimal balance=em.createQuery("from TeaOrder o where o.customer.id=:id and o.paymentStatus in ('PENDING','PARTIAL')",TeaOrder.class).setParameter("id",c.id).getResultList().stream().map(o->o.total.subtract(allocated(o.id))).reduce(BigDecimal.ZERO,BigDecimal::add);return new AccountSummary(c.id,c.name,c.shopName,c.town.name,c.phone,balance);}).toList();
+  }
+  @GetMapping("/payments") List<PaymentSummary> payments(){
+    List<PaymentSummary> result=new java.util.ArrayList<>();
+    for(CustomerPayment p:em.createQuery("select p from CustomerPayment p join fetch p.customer c join fetch c.town order by p.receivedAt desc",CustomerPayment.class).getResultList())result.add(new PaymentSummary(p.id,p.customer.id,p.customer.name,p.customer.town.id,p.customer.town.name,p.amount,p.method,p.receivedBy,p.receivedAt,null));
+    for(TeaOrder o:em.createQuery("select o from TeaOrder o join fetch o.customer c join fetch c.town where o.paymentStatus='RECEIVED' and not exists (select a.id from PaymentAllocation a where a.saleOrder=o)",TeaOrder.class).getResultList())result.add(new PaymentSummary(null,o.customer.id,o.customer.name,o.customer.town.id,o.customer.town.name,o.total,o.paymentMethod,o.receivedBy,o.receivedAt,o.id));
+    return result;
+  }
+  @PostMapping("/customers/{id}/payments") @ResponseStatus(HttpStatus.CREATED) @Transactional Map<String,String> customerPayment(@PathVariable Long id,@Valid @RequestBody PartialPayment input,Principal principal){
+    Customer customer=em.find(Customer.class,id,LockModeType.PESSIMISTIC_WRITE);if(customer==null)throw new IllegalArgumentException("Customer was not found");
+    List<TeaOrder> open=em.createQuery("from TeaOrder o where o.customer.id=:id and o.paymentStatus in ('PENDING','PARTIAL') order by o.createdAt,o.id",TeaOrder.class).setParameter("id",id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
+    BigDecimal balance=BigDecimal.ZERO;Map<Long,BigDecimal> outstanding=new java.util.LinkedHashMap<>();for(TeaOrder o:open){BigDecimal due=o.total.subtract(allocated(o.id));outstanding.put(o.id,due);balance=balance.add(due);}
+    if(input.amount().compareTo(balance)>0)throw new IllegalArgumentException("Amount exceeds the customer's outstanding balance");
+    CustomerPayment payment=new CustomerPayment();payment.customer=customer;payment.amount=input.amount();payment.method=input.paymentMethod().name();payment.receivedBy=principal.getName();payment.receivedAt=LocalDateTime.now();em.persist(payment);
+    BigDecimal remaining=input.amount();for(TeaOrder o:open){if(remaining.signum()==0)break;BigDecimal due=outstanding.get(o.id),applied=remaining.min(due);if(applied.signum()==0)continue;PaymentAllocation a=new PaymentAllocation();a.payment=payment;a.saleOrder=o;a.amount=applied;em.persist(a);remaining=remaining.subtract(applied);o.paymentStatus=applied.compareTo(due)==0?"RECEIVED":"PARTIAL";if(o.paymentStatus.equals("RECEIVED")){o.receivedAt=payment.receivedAt;o.receivedBy=payment.receivedBy;o.paymentMethod=payment.method;}}
+    return Map.of("message","Payment received successfully","balance",balance.subtract(input.amount()).toPlainString());
+  }
   @PostMapping("/orders/{id}/receive") @Transactional java.util.Map<String,String> receive(@PathVariable Long id, @Valid @RequestBody ReceivePayment request, Principal principal){
-    int changed=em.createQuery("update TeaOrder o set o.paymentStatus='RECEIVED', o.paymentMethod=:method, o.receivedBy=:user, o.receivedAt=:time where o.id=:id and o.receivedAt is null and (o.paymentStatus is null or o.paymentStatus <> 'RECEIVED')")
+    int changed=em.createQuery("update TeaOrder o set o.paymentStatus='RECEIVED', o.paymentMethod=:method, o.receivedBy=:user, o.receivedAt=:time where o.id=:id and o.receivedAt is null and (o.paymentStatus is null or o.paymentStatus = 'PENDING')")
       .setParameter("method",request.paymentMethod().name()).setParameter("user",principal.getName()).setParameter("time",LocalDateTime.now()).setParameter("id",id).executeUpdate();
     if(changed==0) throw new IllegalArgumentException("Order was not found or has already been marked received");
     return java.util.Map.of("message","Payment marked as received");
@@ -85,6 +105,9 @@ record StockMovementSummary(Long id,Long productId,String productName,String pac
 record OrderResponse(Long id,BigDecimal total,String message){}
 enum PaymentMethod { CASH, UPI }
 record ReceivePayment(@NotNull PaymentMethod paymentMethod){}
+record PartialPayment(@NotNull @DecimalMin(value="0.01") @jakarta.validation.constraints.Digits(integer=12,fraction=2) BigDecimal amount,@NotNull PaymentMethod paymentMethod){}
+record AccountSummary(Long customerId,String customerName,String shopName,String townName,String phone,BigDecimal balance){}
+record PaymentSummary(Long id,Long customerId,String customerName,Long townId,String townName,BigDecimal amount,String paymentMethod,String receivedBy,LocalDateTime receivedAt,Long legacyOrderId){}
 record OrderSummary(Long id,Long customerId,Long townId,String customerName,String townName,String phone,String notes,BigDecimal total,LocalDateTime createdAt,String createdBy,String paymentStatus,String paymentMethod,String receivedBy,LocalDateTime receivedAt,List<OrderItemSummary> lines){}
 record OrderItemSummary(String productName,String packSize,int quantity,BigDecimal unitPrice,BigDecimal lineTotal){}
 
