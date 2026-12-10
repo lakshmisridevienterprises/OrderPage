@@ -33,8 +33,9 @@ class OrderAttributionTest {
   @Test void purchaseIncreasesStockAndRecordsSupplier() {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Product product=new Product();
     when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
-    api.purchase(new PurchaseRequest(2L,new BigDecimal("5"),new BigDecimal("80.00"),"Supplier",java.time.LocalDate.of(2026,12,9)),()->"buyer");
-    assertEquals(0,new BigDecimal("5").compareTo(product.stockQuantity));ArgumentCaptor<Object> saved=ArgumentCaptor.forClass(Object.class);verify(em).persist(saved.capture());StockMovement movement=(StockMovement)saved.getValue();assertEquals("Supplier",movement.partyName);assertEquals("buyer",movement.createdBy);
+    @SuppressWarnings("unchecked") jakarta.persistence.TypedQuery<Supplier> query=mock(jakarta.persistence.TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("from Supplier"),eq(Supplier.class))).thenReturn(query);when(query.getResultList()).thenReturn(List.of());
+    api.purchase(new PurchaseRequest(2L,new BigDecimal("5"),new BigDecimal("80.00"),"Supplier",java.time.LocalDate.of(2026,12,9),PurchasePaymentStatus.UNPAID),()->"buyer");
+    assertEquals(0,new BigDecimal("5").compareTo(product.stockQuantity));ArgumentCaptor<Object> saved=ArgumentCaptor.forClass(Object.class);verify(em,times(2)).persist(saved.capture());StockMovement movement=(StockMovement)saved.getAllValues().get(1);assertEquals("Supplier",movement.partyName);assertEquals("buyer",movement.createdBy);assertEquals(new BigDecimal("400.00"),movement.purchaseAmount);
   }
   @Test void receivedPaymentUsesAuthenticatedUserAndRejectsRepeat() {
     EntityManager em=mock(EntityManager.class); Query q=mock(Query.class,RETURNS_SELF);ApiController api=new ApiController();api.em=em;
