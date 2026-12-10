@@ -95,7 +95,7 @@ class ApiController {
     if(input.amount().compareTo(balance)>0)throw new IllegalArgumentException("Amount exceeds the customer's outstanding balance");
     CustomerPayment payment=new CustomerPayment();payment.customer=customer;payment.amount=input.amount();payment.method=input.paymentMethod().name();payment.receivedBy=principal.getName();payment.receivedAt=LocalDateTime.now();em.persist(payment);
     BigDecimal remaining=input.amount();for(TeaOrder o:open){if(remaining.signum()==0)break;BigDecimal due=outstanding.get(o.id),applied=remaining.min(due);if(applied.signum()==0)continue;PaymentAllocation a=new PaymentAllocation();a.payment=payment;a.saleOrder=o;a.amount=applied;em.persist(a);remaining=remaining.subtract(applied);o.paymentStatus=applied.compareTo(due)==0?"RECEIVED":"PARTIAL";if(o.paymentStatus.equals("RECEIVED")){o.receivedAt=payment.receivedAt;o.receivedBy=payment.receivedBy;o.paymentMethod=payment.method;}}
-    return Map.of("message","Payment received successfully","balance",balance.subtract(input.amount()).toPlainString());
+    em.flush(); Map<String,String> result=new java.util.HashMap<>(); result.put("message","Payment received successfully"); result.put("balance",balance.subtract(input.amount()).toPlainString()); if(payment.id!=null) result.put("receiptId",payment.id.toString()); return result;
   }
   @PostMapping("/orders/{id}/receive") @Transactional java.util.Map<String,String> receive(@PathVariable Long id, @Valid @RequestBody ReceivePayment request, Principal principal){
     int changed=em.createQuery("update TeaOrder o set o.paymentStatus='RECEIVED', o.paymentMethod=:method, o.receivedBy=:user, o.receivedAt=:time where o.id=:id and o.receivedAt is null and (o.paymentStatus is null or o.paymentStatus = 'PENDING')")
