@@ -33,5 +33,6 @@ class OrderRepository {
 @Entity class Supplier { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; @Column(nullable=false,unique=true,length=200) String normalizedName; @Column(nullable=false,length=200) String name; }
 @Entity class SupplierPayment { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; @ManyToOne(optional=false) Supplier supplier; @Column(nullable=false,precision=19,scale=2) BigDecimal amount; String method; String paidBy; java.time.LocalDateTime paidAt; }
 @Entity class CustomerPayment { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; @ManyToOne(optional=false) Customer customer; @Column(precision=14,scale=2,nullable=false) BigDecimal amount; String method; String receivedBy; java.time.LocalDateTime receivedAt; }
+@Entity class PaymentImage { @Id Long id; @Column(nullable=false,length=30) String contentType; @Column(nullable=false,columnDefinition="bytea") byte[] imageData; }
 @Entity class PaymentAllocation { @Id @GeneratedValue(strategy=GenerationType.IDENTITY) Long id; @ManyToOne(optional=false) CustomerPayment payment; @ManyToOne(optional=false) TeaOrder saleOrder; @Column(precision=14,scale=2,nullable=false) BigDecimal amount; }
 
