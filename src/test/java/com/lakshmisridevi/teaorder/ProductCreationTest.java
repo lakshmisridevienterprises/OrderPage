@@ -13,8 +13,8 @@ class ProductCreationTest {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;
     @SuppressWarnings("unchecked") TypedQuery<Product> query=mock(TypedQuery.class,RETURNS_SELF);
     when(em.createQuery(startsWith("from Product p where"),eq(Product.class))).thenReturn(query);when(query.getResultList()).thenReturn(List.of());
-    Product p=api.createProduct(new CreateProduct(" Strong Tea "," 500 g ",new BigDecimal("85.00")));
-    assertEquals("Strong Tea",p.name);assertEquals("500 g",p.packSize);assertEquals(new BigDecimal("85.00"),p.price);assertEquals(0,BigDecimal.ZERO.compareTo(p.getStockQuantity()));verify(em).persist(p);
+    Product p=api.createProduct(new CreateProduct(" Strong Tea "," 500 g ",new BigDecimal("85.00")," Tea Powder "));
+    assertEquals("Strong Tea",p.name);assertEquals("Tea Powder",p.category);assertEquals("500 g",p.packSize);assertEquals(new BigDecimal("85.00"),p.price);assertEquals(0,BigDecimal.ZERO.compareTo(p.getStockQuantity()));verify(em).persist(p);
   }
   @Test void rejectsDuplicateNameAndUnit() {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;

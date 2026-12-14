@@ -39,6 +39,7 @@ class ApiController {
   }
   private static String trimOptional(String value){return value==null||value.isBlank()?null:value.trim();}
   @GetMapping("/products") List<Product> products(){return em.createQuery("from Product p where p.archived is null or p.archived=false order by p.name",Product.class).getResultList();}
+  @PatchMapping("/products/{id}/category") @Transactional Map<String,String> updateProductCategory(@PathVariable Long id,@Valid @RequestBody ProductCategoryRequest request){Product p=em.find(Product.class,id,LockModeType.PESSIMISTIC_WRITE);if(p==null||Boolean.TRUE.equals(p.archived))throw new IllegalArgumentException("Product not found");p.category=trimOptional(request.category());return Map.of("message","Product category updated");}
   @PatchMapping("/customers/{id}") @Transactional Map<String,String> renameCustomer(@PathVariable Long id,@Valid @RequestBody RenameRequest request){Customer c=em.find(Customer.class,id,LockModeType.PESSIMISTIC_WRITE);if(c==null||Boolean.TRUE.equals(c.archived))throw new IllegalArgumentException("Customer not found");c.name=request.name().trim().replaceAll("\\s+"," ");return Map.of("message","Customer name updated");}
   @DeleteMapping("/customers/{id}") @Transactional Map<String,String> deleteCustomer(@PathVariable Long id){Customer c=em.find(Customer.class,id,LockModeType.PESSIMISTIC_WRITE);if(c==null||Boolean.TRUE.equals(c.archived))throw new IllegalArgumentException("Customer not found");List<TeaOrder> open=em.createQuery("from TeaOrder o where o.customer.id=:id and (o.paymentStatus is null or o.paymentStatus in ('PENDING','PARTIAL'))",TeaOrder.class).setParameter("id",id).getResultList();for(TeaOrder o:open)if(o.paymentStatus==null||o.total.subtract(allocated(o.id)).signum()>0)throw new IllegalArgumentException("Customer cannot be deleted while there is an outstanding or unconfirmed balance");Long pending=em.createQuery("select count(o) from TeaOrder o where o.customer.id=:id and o.fulfillmentStatus='OPEN'",Long.class).setParameter("id",id).getSingleResult();if(pending>0)throw new IllegalArgumentException("Customer cannot be removed while an order awaits dispatch");c.archived=true;return Map.of("message","Customer removed");}
   @PatchMapping("/products/{id}") @Transactional Map<String,String> renameProduct(@PathVariable Long id,@Valid @RequestBody RenameRequest request){Product p=em.find(Product.class,id,LockModeType.PESSIMISTIC_WRITE);if(p==null||Boolean.TRUE.equals(p.archived))throw new IllegalArgumentException("Product not found");p.name=request.name().trim().replaceAll("\\s+"," ");return Map.of("message","Product name updated");}
@@ -47,7 +48,7 @@ class ApiController {
     String name=request.name().trim().replaceAll("\\s+"," "), unit=request.packSize().trim().replaceAll("\\s+"," ");
     List<Product> matches=em.createQuery("from Product p where lower(trim(p.name))=lower(:name) and lower(trim(p.packSize))=lower(:unit)",Product.class).setParameter("name",name).setParameter("unit",unit).setMaxResults(1).getResultList();
     if(!matches.isEmpty())throw new IllegalArgumentException("A product with this name and unit already exists");
-    Product product=new Product(name,unit,request.price());product.stockQuantity=BigDecimal.ZERO;em.persist(product);em.flush();return product;
+    Product product=new Product(name,unit,request.price());product.category=trimOptional(request.category());product.stockQuantity=BigDecimal.ZERO;em.persist(product);em.flush();return product;
   }
   @GetMapping("/orders") List<OrderSummary> orders(){
     List<TeaOrder> orders=em.createQuery("select o from TeaOrder o join fetch o.customer c join fetch c.town order by o.createdAt desc",TeaOrder.class).getResultList();
@@ -142,7 +143,8 @@ class ApiController {
 }
 record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@Valid LineRequest> lines){}
 record RenameRequest(@NotBlank @Size(max=200) String name){}
-record CreateProduct(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=100) String packSize,@NotNull @DecimalMin("0.00") @jakarta.validation.constraints.Digits(integer=12,fraction=2) BigDecimal price){}
+record ProductCategoryRequest(@Size(max=100) String category){}
+record CreateProduct(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=100) String packSize,@NotNull @DecimalMin("0.00") @jakarta.validation.constraints.Digits(integer=12,fraction=2) BigDecimal price,@Size(max=100) String category){CreateProduct(String name,String packSize,BigDecimal price){this(name,packSize,price,null);}}
 record CreateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@NotBlank @Size(max=250) String address,@NotBlank @Size(max=120) String town,@Size(max=50) String secondPhone,@Size(max=200) String shopName,@Size(max=200) String referenceName){}
 record CustomerResponse(Long id,String name,String phone,String secondPhone,String shopName,String referenceName,String address,Long townId,String townName){}
 record LineRequest(@NotNull Long productId,@NotNull @DecimalMin("0.001") @jakarta.validation.constraints.Digits(integer=16,fraction=3) BigDecimal quantity,@DecimalMin(value="0.00",inclusive=true) BigDecimal unitPrice){}
