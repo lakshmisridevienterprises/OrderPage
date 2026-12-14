@@ -22,6 +22,7 @@ class AuthControllerTest {
   @Autowired PasswordEncoder encoder;
   @MockBean SalesUserRepository users;
   @MockBean OrderRepository orders;
+  @MockBean org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   @Test void protectsOrdersWithoutLogin() throws Exception {
     mvc.perform(get("/api/orders")).andExpect(status().isUnauthorized());
@@ -48,4 +49,3 @@ class AuthControllerTest {
       .andExpect(redirectedUrl("/signup?invalid"));
   }
 }
-
