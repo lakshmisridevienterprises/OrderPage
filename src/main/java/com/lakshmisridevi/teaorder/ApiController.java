@@ -27,12 +27,18 @@ class ApiController {
   @PersistenceContext EntityManager em;
   @GetMapping("/me") java.util.Map<String,String> me(Principal principal){return java.util.Map.of("username",principal.getName());}
   @GetMapping("/towns") List<Town> towns(){return em.createQuery("from Town t order by t.name",Town.class).getResultList();}
+  @PostMapping("/towns") @ResponseStatus(HttpStatus.CREATED) @Transactional Town addTown(@Valid @RequestBody NewTown request){
+    String name=request.name().trim().replaceAll("\\s+"," ");if(name.isBlank())throw new IllegalArgumentException("Town name is required");
+    em.createNativeQuery("select 1 from pg_advisory_xact_lock(72183250)").getSingleResult();
+    List<Town> existing=em.createQuery("from Town t order by t.id",Town.class).getResultList();
+    if(existing.stream().anyMatch(t->t.name!=null&&t.name.trim().replaceAll("\\s+"," ").equalsIgnoreCase(name)))throw new IllegalArgumentException("This town already exists. Please select it from the list.");Town town=new Town(name);em.persist(town);em.flush();return town;
+  }
   @GetMapping("/customers") List<Customer> customers(@RequestParam Long townId){return em.createQuery("from Customer c where c.town.id=:id and (c.archived is null or c.archived=false) order by c.name",Customer.class).setParameter("id",townId).getResultList();}
   @PostMapping("/customers") @ResponseStatus(HttpStatus.CREATED) @Transactional CustomerResponse createCustomer(@Valid @RequestBody CreateCustomer request){
     String townName=request.town().trim().replaceAll("\\s+"," ");
     if(townName.isBlank()) throw new IllegalArgumentException("Town is required");
     List<Town> matches=em.createQuery("from Town t where lower(trim(t.name))=lower(:name) order by t.id",Town.class).setParameter("name",townName).setMaxResults(1).getResultList();
-    Town town;if(matches.isEmpty()){town=new Town(townName);em.persist(town);}else town=matches.get(0);
+    if(matches.isEmpty())throw new IllegalArgumentException("Please select an existing town or add it first");Town town=matches.get(0);
     Customer customer=new Customer(request.name().trim(),request.phone().trim(),request.address().trim(),town);
     customer.secondPhone=trimOptional(request.secondPhone());customer.shopName=trimOptional(request.shopName());customer.referenceName=trimOptional(request.referenceName());em.persist(customer);em.flush();
     return new CustomerResponse(customer.id,customer.name,customer.phone,customer.secondPhone,customer.shopName,customer.referenceName,customer.address,town.id,town.name);
@@ -150,6 +156,7 @@ record ProductCategoryRequest(@Size(max=100) String category){}
 record NewProductCategory(@NotBlank @Size(max=100) String name){}
 record CreateProduct(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=100) String packSize,@NotNull @DecimalMin("0.00") @jakarta.validation.constraints.Digits(integer=12,fraction=2) BigDecimal price,@Size(max=100) String category){CreateProduct(String name,String packSize,BigDecimal price){this(name,packSize,price,null);}}
 record CreateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@NotBlank @Size(max=250) String address,@NotBlank @Size(max=120) String town,@Size(max=50) String secondPhone,@Size(max=200) String shopName,@Size(max=200) String referenceName){}
+record NewTown(@NotBlank @Size(max=120) String name){}
 record CustomerResponse(Long id,String name,String phone,String secondPhone,String shopName,String referenceName,String address,Long townId,String townName){}
 record LineRequest(@NotNull Long productId,@NotNull @DecimalMin("0.001") @jakarta.validation.constraints.Digits(integer=16,fraction=3) BigDecimal quantity,@DecimalMin(value="0.00",inclusive=true) BigDecimal unitPrice){}
 enum PurchasePaymentStatus { PAID, UNPAID }
