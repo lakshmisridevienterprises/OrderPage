@@ -1,0 +1,27 @@
+/* Keep order actions and navigation usable on narrow screens. */
+@media (max-width: 850px) {
+  main { display: block; }
+  main > aside { display: block; position: static; width: 100%; padding: 14px 18px; }
+  main > aside .brand { font-size: 15px; }
+  main > aside .brand + .eyebrow, main > aside .agent { display: none; }
+  main > aside nav { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; margin-top: 10px; padding-bottom: 2px; }
+  main > aside nav a { flex: 0 0 auto; white-space: nowrap; margin: 0; padding: 10px 11px; }
+  .workspace { min-width: 0; padding: 24px 16px; }
+  .grid { min-width: 0; }
+  aside.summary { display: block; width: 100%; position: static; }
+  .details, .summary { min-width: 0; padding: 20px; }
+  .workspace header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .workspace header > div:first-child { flex: 1 1 100%; }
+  .workspace .date { margin-top: 0; }
+  .workspace .signed-in { margin-left: 0; overflow-wrap: anywhere; }
+  .progress { margin: 26px 0 20px; flex-wrap: wrap; row-gap: 8px; }
+  .progress i { width: 20px; margin: 0 8px; }
+  .line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; gap: 10px; }
+  .line label:first-child { grid-column: 1 / -1; }
+  .line input, .line select { min-width: 0; }
+  .line button { min-width: 36px; }
+  .product-header { gap: 10px; flex-wrap: wrap; }
+  .order-main { flex-wrap: wrap; }
+  .toast { left: 16px; right: 16px; bottom: 16px; z-index: 10; }
+}
+
