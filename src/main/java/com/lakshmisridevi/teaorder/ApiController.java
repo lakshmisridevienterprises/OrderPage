@@ -34,6 +34,13 @@ class ApiController {
     if(existing.stream().anyMatch(t->t.name!=null&&t.name.trim().replaceAll("\\s+"," ").equalsIgnoreCase(name)))throw new IllegalArgumentException("This town already exists. Please select it from the list.");Town town=new Town(name);em.persist(town);em.flush();return town;
   }
   @GetMapping("/customers") List<Customer> customers(@RequestParam Long townId){return em.createQuery("from Customer c where c.town.id=:id and (c.archived is null or c.archived=false) order by c.name",Customer.class).setParameter("id",townId).getResultList();}
+  @GetMapping("/customers/{id}") CustomerResponse customer(@PathVariable Long id){Customer c=em.find(Customer.class,id);if(c==null||Boolean.TRUE.equals(c.archived))throw new IllegalArgumentException("Customer not found");return customerResponse(c);}
+  private CustomerResponse customerResponse(Customer c){return new CustomerResponse(c.id,c.name,c.phone,c.secondPhone,c.shopName,c.referenceName,c.address,c.town.id,c.town.name);}
+  @PutMapping("/customers/{id}") @Transactional CustomerResponse updateCustomer(@PathVariable Long id,@Valid @RequestBody UpdateCustomer request){
+    Customer c=em.find(Customer.class,id,LockModeType.PESSIMISTIC_WRITE);if(c==null||Boolean.TRUE.equals(c.archived))throw new IllegalArgumentException("Customer not found");
+    Town town=em.find(Town.class,request.townId());if(town==null)throw new IllegalArgumentException("Please select an existing town");
+    c.name=request.name().trim().replaceAll("\\s+"," ");c.phone=request.phone().trim();c.secondPhone=trimOptional(request.secondPhone());c.shopName=trimOptional(request.shopName());c.referenceName=trimOptional(request.referenceName());c.address=request.address().trim();c.town=town;return customerResponse(c);
+  }
   @PostMapping("/customers") @ResponseStatus(HttpStatus.CREATED) @Transactional CustomerResponse createCustomer(@Valid @RequestBody CreateCustomer request){
     String townName=request.town().trim().replaceAll("\\s+"," ");
     if(townName.isBlank()) throw new IllegalArgumentException("Town is required");
@@ -156,6 +163,7 @@ record ProductCategoryRequest(@Size(max=100) String category){}
 record NewProductCategory(@NotBlank @Size(max=100) String name){}
 record CreateProduct(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=100) String packSize,@NotNull @DecimalMin("0.00") @jakarta.validation.constraints.Digits(integer=12,fraction=2) BigDecimal price,@Size(max=100) String category){CreateProduct(String name,String packSize,BigDecimal price){this(name,packSize,price,null);}}
 record CreateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@NotBlank @Size(max=250) String address,@NotBlank @Size(max=120) String town,@Size(max=50) String secondPhone,@Size(max=200) String shopName,@Size(max=200) String referenceName){}
+record UpdateCustomer(@NotBlank @Size(max=200) String name,@NotBlank @Size(max=50) String phone,@Size(max=50) String secondPhone,@Size(max=200) String shopName,@Size(max=200) String referenceName,@NotBlank @Size(max=250) String address,@NotNull Long townId){}
 record NewTown(@NotBlank @Size(max=120) String name){}
 record CustomerResponse(Long id,String name,String phone,String secondPhone,String shopName,String referenceName,String address,Long townId,String townName){}
 record LineRequest(@NotNull Long productId,@NotNull @DecimalMin("0.001") @jakarta.validation.constraints.Digits(integer=16,fraction=3) BigDecimal quantity,@DecimalMin(value="0.00",inclusive=true) BigDecimal unitPrice){}
@@ -173,4 +181,5 @@ record AccountSummary(Long customerId,String customerName,String shopName,String
 record PaymentSummary(Long id,Long customerId,String customerName,Long townId,String townName,BigDecimal amount,String paymentMethod,String receivedBy,LocalDateTime receivedAt,Long legacyOrderId,boolean hasImage){}
 record OrderSummary(Long id,Long customerId,Long townId,String customerName,String townName,String phone,String notes,BigDecimal total,LocalDateTime createdAt,String createdBy,String paymentStatus,String paymentMethod,String receivedBy,LocalDateTime receivedAt,String fulfillmentStatus,LocalDateTime dispatchedAt,String dispatchedBy,List<OrderItemSummary> lines){}
 record OrderItemSummary(Long productId,String productName,String packSize,BigDecimal quantity,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal availableStock){}
+
 
