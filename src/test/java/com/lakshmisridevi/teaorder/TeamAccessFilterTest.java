@@ -13,6 +13,7 @@ import static org.mockito.Mockito.*;
 
 class TeamAccessFilterTest {
   @AfterEach void clear(){SecurityContextHolder.clearContext();}
+  @Test void orderPaymentsRequireExplicitLinemanPermission() throws Exception {SalesUserRepository users=mock(SalesUserRepository.class);SalesUser u=new SalesUser("dispatch","hash");u.allowedModules="DISPATCH";when(users.findByUsername("dispatch")).thenReturn(Optional.of(u));SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("dispatch","x",java.util.List.of()));TeamAccessFilter f=new TeamAccessFilter(users,mock(TeamRoleRepository.class));assertEquals(403,request(f,"POST","/api/linemen/orders/5/payment"));u.allowedModules="DISPATCH,LINEMEN";assertEquals(200,request(f,"POST","/api/linemen/orders/5/payment"));assertEquals(200,request(f,"GET","/api/dispatch/linemen"));}
   @Test void enforcesAssignedModulesAndDeniesUnknownApis() throws Exception {
     SalesUserRepository users=mock(SalesUserRepository.class);SalesUser user=new SalesUser("sales-office","hash");user.allowedModules="SALES,PURCHASE,ATTENDANCE,STOCK";
     when(users.findByUsername("sales-office")).thenReturn(Optional.of(user));

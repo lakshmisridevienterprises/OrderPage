@@ -16,7 +16,7 @@ final class TeamAccessPolicy {
     if (path.equals("/products.html")) return Set.of("PRODUCTS");
     if (path.equals("/debtors.html") || path.equals("/customer-account.html")) return Set.of("DEBTORS");
     if (path.equals("/cash.html")) return Set.of("CASH");
-    if (path.equals("/receipt.html")) return Set.of("CASH", "DEBTORS");
+    if (path.equals("/receipt.html")) return Set.of("CASH", "DEBTORS", "LINEMEN");
     if (path.equals("/creditors.html")) return Set.of("CREDITORS");
     if (path.equals("/dashboard.html")) return Set.of("DASHBOARD");
     if (path.equals("/team.html") || path.startsWith("/api/team")) return Set.of("ADMIN");
@@ -30,6 +30,9 @@ final class TeamAccessPolicy {
     if (path.matches("/api/customers/[^/]+/payments")) return Set.of("DEBTORS");
     if (path.startsWith("/api/customers") || path.startsWith("/api/towns")) return Set.of("SALES", "DEBTORS");
     if (path.equals("/api/dispatch/orders") && read) return Set.of("DISPATCH");
+    if (path.equals("/api/dispatch/linemen") && read) return Set.of("SALES", "DISPATCH");
+    if (path.matches("/api/linemen/orders/[^/]+/(balance|payment)")) return Set.of("LINEMEN");
+    if (path.matches("/api/linemen/receipts/[^/]+") && read) return Set.of("LINEMEN");
     if (path.equals("/api/dispatch/products") && read) return Set.of("DISPATCH");
     if (path.matches("/api/dispatch/orders/[^/]+/items") && "PUT".equals(method)) return Set.of("DISPATCH");
     if (path.matches("/api/orders/[^/]+/dispatch") && "POST".equals(method)) return Set.of("SALES", "DISPATCH");
