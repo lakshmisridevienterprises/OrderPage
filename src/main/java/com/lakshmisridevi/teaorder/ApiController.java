@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.security.Principal;
 
@@ -79,9 +80,18 @@ class ApiController {
     List<TeaOrder> orders=em.createQuery("select o from TeaOrder o join fetch o.customer c join fetch c.town order by o.createdAt desc",TeaOrder.class).getResultList();
     return orders.stream().map(o -> new OrderSummary(o.id,o.customer.id,o.customer.town.id,o.customer.name,o.customer.town.name,o.customer.phone,o.notes,o.total,o.createdAt,o.createdBy,o.paymentStatus,o.paymentMethod,o.receivedBy,o.receivedAt,o.fulfillmentStatus==null?"DISPATCHED":o.fulfillmentStatus,o.dispatchedAt,o.dispatchedBy,
       em.createQuery("from OrderLine l join fetch l.product where l.order.id=:orderId",OrderLine.class).setParameter("orderId",o.id).getResultList().stream()
-        .map(l -> new OrderItemSummary(l.product.id,l.product.name,l.product.packSize,l.quantity,l.unitPrice,l.lineTotal,l.product.getStockQuantity())).toList())).toList();
+        .map(l -> new OrderItemSummary(l.product.id,l.product.name,l.product.packSize,l.quantity,l.unitPrice,l.lineTotal,l.product.getStockQuantity(),l.id)).toList())).toList();
   }
-  @GetMapping("/dispatch/orders") List<DispatchOrderSummary> dispatchOrders(){return orders().stream().map(o->{Customer c=em.find(Customer.class,o.customerId());return new DispatchOrderSummary(o.id(),o.customerId(),o.townId(),o.customerName(),c==null?null:c.shopName,o.townName(),o.phone(),c==null?null:c.address,o.notes(),o.createdAt(),o.createdBy(),o.fulfillmentStatus(),o.dispatchedAt(),o.dispatchedBy(),o.lines().stream().map(l->new DispatchItemSummary(l.productId(),l.productName(),l.packSize(),l.quantity(),l.availableStock())).toList());}).toList();}
+  @GetMapping("/dispatch/orders") List<DispatchOrderSummary> dispatchOrders(){return orders().stream().map(o->{Customer c=em.find(Customer.class,o.customerId());return new DispatchOrderSummary(o.id(),o.customerId(),o.townId(),o.customerName(),c==null?null:c.shopName,o.townName(),o.phone(),c==null?null:c.address,o.notes(),o.createdAt(),o.createdBy(),o.fulfillmentStatus(),o.dispatchedAt(),o.dispatchedBy(),o.lines().stream().map(l->new DispatchItemSummary(l.productId(),l.productName(),l.packSize(),l.quantity(),l.availableStock(),l.lineId())).toList());}).toList();}
+  @GetMapping("/dispatch/products") List<DispatchProduct> dispatchProducts(){return em.createQuery("from Product p where p.archived is null or p.archived=false order by p.name",Product.class).getResultList().stream().map(p->new DispatchProduct(p.id,p.name,p.packSize)).toList();}
+  @PutMapping("/dispatch/orders/{id}/items") @Transactional Map<String,String> editDispatchItems(@PathVariable Long id,@Valid @RequestBody DispatchEditRequest request){
+    TeaOrder order=em.find(TeaOrder.class,id,LockModeType.PESSIMISTIC_WRITE);if(order==null)throw new IllegalArgumentException("Order not found");if(!"OPEN".equals(order.fulfillmentStatus))throw new IllegalArgumentException("Only orders awaiting dispatch can be edited");
+    List<OrderLine> existing=em.createQuery("from OrderLine l join fetch l.product where l.order.id=:orderId",OrderLine.class).setParameter("orderId",id).getResultList();
+    Map<Long,OrderLine> byId=new java.util.HashMap<>();for(OrderLine line:existing)byId.put(line.id,line);
+    if(request.originalLineIds().size()!=byId.size()||!byId.keySet().equals(new java.util.HashSet<>(request.originalLineIds())))throw new IllegalArgumentException("This order changed. Close and reopen it before saving.");
+    List<LineRequest> lines=new java.util.ArrayList<>();Set<Long> used=new java.util.HashSet<>();for(DispatchEditLine item:request.lines()){BigDecimal price=null;if(item.lineId()!=null){OrderLine old=byId.get(item.lineId());if(old==null||!used.add(item.lineId())||!old.product.id.equals(item.productId()))throw new IllegalArgumentException("Invalid existing order item");price=old.unitPrice;}lines.add(new LineRequest(item.productId(),item.quantity(),price));}
+    Map<Long,Product> products=orderProducts(lines);em.createQuery("delete from OrderLine l where l.order.id=:id").setParameter("id",id).executeUpdate();saveLines(order,lines,products);em.flush();return Map.of("message","Order items updated successfully");
+  }
   @PostMapping("/orders") @ResponseStatus(HttpStatus.CREATED) @Transactional OrderResponse create(@Valid @RequestBody CreateOrder request, Principal principal){
     Customer customer=em.find(Customer.class,request.customerId(),LockModeType.PESSIMISTIC_WRITE); if(customer==null||Boolean.TRUE.equals(customer.archived)) throw new IllegalArgumentException("Customer was not found");
     Map<Long,Product> products=orderProducts(request.lines());
@@ -190,9 +200,13 @@ record PartialPayment(@NotNull @DecimalMin(value="0.01") @jakarta.validation.con
 record AccountSummary(Long customerId,String customerName,String shopName,String townName,String phone,BigDecimal balance){}
 record PaymentSummary(Long id,Long customerId,String customerName,Long townId,String townName,BigDecimal amount,String paymentMethod,String receivedBy,LocalDateTime receivedAt,Long legacyOrderId,boolean hasImage){}
 record OrderSummary(Long id,Long customerId,Long townId,String customerName,String townName,String phone,String notes,BigDecimal total,LocalDateTime createdAt,String createdBy,String paymentStatus,String paymentMethod,String receivedBy,LocalDateTime receivedAt,String fulfillmentStatus,LocalDateTime dispatchedAt,String dispatchedBy,List<OrderItemSummary> lines){}
-record OrderItemSummary(Long productId,String productName,String packSize,BigDecimal quantity,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal availableStock){}
-record DispatchItemSummary(Long productId,String productName,String packSize,BigDecimal quantity,BigDecimal availableStock){}
+record OrderItemSummary(Long productId,String productName,String packSize,BigDecimal quantity,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal availableStock,Long lineId){}
+record DispatchItemSummary(Long productId,String productName,String packSize,BigDecimal quantity,BigDecimal availableStock,Long lineId){}
+record DispatchProduct(Long id,String name,String packSize){}
+record DispatchEditLine(Long lineId,@NotNull Long productId,@NotNull @DecimalMin("0.001") @jakarta.validation.constraints.Digits(integer=16,fraction=3) BigDecimal quantity){}
+record DispatchEditRequest(@NotNull List<@NotNull Long> originalLineIds,@NotEmpty List<@NotNull @Valid DispatchEditLine> lines){}
 record DispatchOrderSummary(Long id,Long customerId,Long townId,String customerName,String shopName,String townName,String phone,String address,String notes,LocalDateTime createdAt,String createdBy,String fulfillmentStatus,LocalDateTime dispatchedAt,String dispatchedBy,List<DispatchItemSummary> lines){}
+
 
 
 
