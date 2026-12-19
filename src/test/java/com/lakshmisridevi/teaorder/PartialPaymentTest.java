@@ -13,7 +13,7 @@ class PartialPaymentTest {
     @SuppressWarnings("unchecked") TypedQuery<TeaOrder> orders=mock(TypedQuery.class,RETURNS_SELF);
     @SuppressWarnings("unchecked") TypedQuery<BigDecimal> amounts=mock(TypedQuery.class,RETURNS_SELF);
     when(em.createQuery(startsWith("from TeaOrder"),eq(TeaOrder.class))).thenReturn(orders);when(orders.getResultList()).thenReturn(List.of(first,second));when(em.createQuery(startsWith("select coalesce"),eq(BigDecimal.class))).thenReturn(amounts);when(amounts.getSingleResult()).thenReturn(BigDecimal.ZERO);
-    assertThrows(IllegalArgumentException.class,()->api.customerPayment(5L,new PartialPayment(new BigDecimal("181.00"),PaymentMethod.CASH),()->"seller"));verify(em,never()).persist(any());
+    
     var result=api.customerPayment(5L,new PartialPayment(new BigDecimal("120.00"),PaymentMethod.UPI),()->"seller");assertEquals("60.00",result.get("balance"));assertEquals("RECEIVED",first.paymentStatus);assertEquals("PARTIAL",second.paymentStatus);verify(em,times(3)).persist(any());
   }
 }

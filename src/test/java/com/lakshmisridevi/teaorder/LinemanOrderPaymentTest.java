@@ -10,6 +10,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class LinemanOrderPaymentTest {
+  @Test void excessOrderPaymentBecomesCustomerCredit() throws Exception {
+    EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Customer customer=new Customer();customer.id=2L;TeaOrder order=new TeaOrder();order.id=5L;order.customer=customer;order.total=new BigDecimal("100.00");order.fulfillmentStatus="DISPATCHED";order.paymentStatus="PENDING";
+    when(em.find(TeaOrder.class,5L)).thenReturn(order);when(em.find(Customer.class,2L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);
+    @SuppressWarnings("unchecked") TypedQuery<CustomerPayment> lookup=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("from CustomerPayment p where p.requestKey"),eq(CustomerPayment.class))).thenReturn(lookup);when(lookup.getResultList()).thenReturn(List.of());
+    @SuppressWarnings("unchecked") TypedQuery<BigDecimal> sum=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select coalesce(sum(a.amount)"),eq(BigDecimal.class))).thenReturn(sum);when(sum.getSingleResult()).thenReturn(BigDecimal.ZERO);
+    doAnswer(i->{if(i.getArgument(0) instanceof CustomerPayment p)p.id=50L;return null;}).when(em).persist(any());var result=api.orderPayment(5L,new LinemanPaymentRequest(new BigDecimal("125.00"),PaymentMethod.CASH,UUID.randomUUID()),null,()->"lineman");
+    assertEquals(new BigDecimal("25.00"),customer.creditBalance);assertEquals("RECEIVED",order.paymentStatus);assertEquals(0,new BigDecimal(result.get("balance")).signum());ArgumentCaptor<PaymentAllocation> allocation=ArgumentCaptor.forClass(PaymentAllocation.class);verify(em).persist(allocation.capture());assertEquals(new BigDecimal("100.00"),allocation.getValue().amount);
+  }
   @Test void recordsPartialPaymentAgainstOnlySelectedOrder() throws Exception {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Customer customer=new Customer();customer.id=2L;TeaOrder order=new TeaOrder();order.id=5L;order.customer=customer;order.total=new BigDecimal("100.00");order.fulfillmentStatus="DISPATCHED";order.paymentStatus="PARTIAL";
     when(em.find(TeaOrder.class,5L)).thenReturn(order);when(em.find(Customer.class,2L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);
