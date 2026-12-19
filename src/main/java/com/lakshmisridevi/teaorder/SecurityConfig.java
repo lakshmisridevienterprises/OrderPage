@@ -22,7 +22,7 @@ class SecurityConfig {
       .map(u -> User.withUsername(u.username).password(u.passwordHash).disabled(Boolean.FALSE.equals(u.accountEnabled)).roles("SALES").build())
       .orElseThrow(() -> new UsernameNotFoundException("User not found"));
   }
-  @Bean SecurityFilterChain securityFilterChain(HttpSecurity http, SalesUserRepository users) throws Exception {
+  @Bean SecurityFilterChain securityFilterChain(HttpSecurity http, SalesUserRepository users, TeamRoleRepository roles) throws Exception {
     return http.authorizeHttpRequests(auth -> auth
         .requestMatchers("/signup", "/signup.html").denyAll()
         .requestMatchers("/login", "/login.html", "/auth.css", "/auth.js", "/auth/csrf", "/zzz-logo.jpeg", "/error").permitAll()
@@ -30,7 +30,7 @@ class SecurityConfig {
       .formLogin(form -> form.loginPage("/login").failureUrl("/login?error").defaultSuccessUrl("/", true).permitAll())
       .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
       .exceptionHandling(e -> e.defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), new AntPathRequestMatcher("/api/**")))
-      .addFilterAfter(new TeamAccessFilter(users), org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
+      .addFilterAfter(new TeamAccessFilter(users,roles), org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
       .httpBasic(Customizer.withDefaults()).build();
   }
 }

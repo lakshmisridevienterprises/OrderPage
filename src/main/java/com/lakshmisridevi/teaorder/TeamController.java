@@ -14,25 +14,25 @@ class TeamController {
   private static final Set<String> MODULES=Set.of("SALES","PURCHASE","ATTENDANCE","STOCK","CASH","PRODUCTS","DEBTORS","CREDITORS","DASHBOARD");
   private final SalesUserRepository users;
   private final PasswordEncoder passwords;
-  TeamController(SalesUserRepository users,PasswordEncoder passwords){this.users=users;this.passwords=passwords;}
-  @GetMapping List<TeamUserView> list(){return users.findAll().stream().map(TeamController::view).toList();}
+  private final TeamRoleRepository roles;
+  TeamController(SalesUserRepository users,PasswordEncoder passwords,TeamRoleRepository roles){this.users=users;this.passwords=passwords;this.roles=roles;}
+  @GetMapping List<TeamUserView> list(){return users.findAll().stream().map(this::view).toList();}
   @PostMapping TeamUserView create(@RequestBody TeamUserRequest request){
     String name=request.username()==null?"":request.username().trim().toLowerCase(Locale.ROOT);
     if(!name.matches("[a-z0-9._-]{3,50}")||request.password()==null||request.password().length()<8||request.password().length()>72)throw new IllegalArgumentException("Enter a username and a password of 8 to 72 characters.");
-    SalesUser u=new SalesUser(name,passwords.encode(request.password()));u.teamRole=role(request.role());u.allowedModules=modules(request.modules());u.accountEnabled=true;
+    SalesUser u=new SalesUser(name,passwords.encode(request.password()));assign(u,request.roleId());u.accountEnabled=true;
     try{return view(users.saveAndFlush(u));}catch(DataIntegrityViolationException e){throw new IllegalArgumentException("This username already exists.");}
   }
   @PutMapping("/{id}") TeamUserView update(@PathVariable Long id,@RequestBody TeamUserUpdate request){
     SalesUser u=users.findById(id).orElseThrow(()->new IllegalArgumentException("User not found."));
     if("ramkumar".equals(u.username))throw new IllegalArgumentException("The owner account cannot be changed here.");
-    u.teamRole=role(request.role());u.allowedModules=modules(request.modules());u.accountEnabled=request.enabled();return view(users.saveAndFlush(u));
+    assign(u,request.roleId());u.accountEnabled=request.enabled();return view(users.saveAndFlush(u));
   }
   @ExceptionHandler(IllegalArgumentException.class) @ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST) java.util.Map<String,String> invalid(IllegalArgumentException e){return java.util.Map.of("message",e.getMessage());}
-  private static String role(String value){String role=value==null?"":value.trim();if(role.isEmpty()||role.length()>50)throw new IllegalArgumentException("Enter a role name.");return role;}
-  private static String modules(Set<String> value){if(value==null||!MODULES.containsAll(value))throw new IllegalArgumentException("Select valid tabs.");return String.join(",",new TreeSet<>(value));}
-  private static TeamUserView view(SalesUser u){return new TeamUserView(u.id,u.username,u.teamRole,u.allowedModules==null?List.of():List.of(u.allowedModules.split(",")),!Boolean.FALSE.equals(u.accountEnabled));}
+  private void assign(SalesUser u,Long roleId){if(roleId==null)throw new IllegalArgumentException("Choose a role.");TeamRole role=roles.findById(roleId).orElseThrow(()->new IllegalArgumentException("Role not found."));u.teamRoleId=role.id;u.teamRole=role.name;u.allowedModules=role.allowedModules;}
+  private TeamUserView view(SalesUser u){TeamRole role=u.teamRoleId==null?null:roles.findById(u.teamRoleId).orElse(null);String name=role==null?u.teamRole:role.name,allowed=role==null?u.allowedModules:role.allowedModules;return new TeamUserView(u.id,u.username,name,u.teamRoleId,allowed==null||allowed.isBlank()?List.of():List.of(allowed.split(",")),!Boolean.FALSE.equals(u.accountEnabled));}
 }
-record TeamUserRequest(String username,String password,String role,Set<String> modules){}
-record TeamUserUpdate(String role,Set<String> modules,boolean enabled){}
-record TeamUserView(Long id,String username,String role,List<String> modules,boolean enabled){}
+record TeamUserRequest(String username,String password,Long roleId){}
+record TeamUserUpdate(Long roleId,boolean enabled){}
+record TeamUserView(Long id,String username,String role,Long roleId,List<String> modules,boolean enabled){}
 

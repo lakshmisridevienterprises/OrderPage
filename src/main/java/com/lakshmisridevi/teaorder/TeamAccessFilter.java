@@ -15,7 +15,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /** Performs a fresh permission lookup so access changes take effect without a new login. */
 final class TeamAccessFilter extends OncePerRequestFilter {
   private final SalesUserRepository users;
-  TeamAccessFilter(SalesUserRepository users){this.users=users;}
+  private final TeamRoleRepository roles;
+  TeamAccessFilter(SalesUserRepository users,TeamRoleRepository roles){this.users=users;this.roles=roles;}
 
   @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws ServletException,IOException {
     Authentication auth=SecurityContextHolder.getContext().getAuthentication();
@@ -26,7 +27,8 @@ final class TeamAccessFilter extends OncePerRequestFilter {
     String path=req.getServletPath();
     if(path.equals("/")||path.equals("/index.html")||path.equals("/api/me")||path.equals("/api/access")||path.equals("/auth/csrf")||path.equals("/logout")||path.equals("/error")||path.matches("/[^/]+\\.(css|js|jpeg|jpg|png|ico)")){chain.doFilter(req,res);return;}
     Set<String> required=TeamAccessPolicy.requiredModules(req.getMethod(),path);
-    Set<String> granted=user.allowedModules==null?Set.of():Arrays.stream(user.allowedModules.split(",")).map(String::trim).filter(s->!s.isEmpty()).collect(Collectors.toSet());
+    String stored=user.teamRoleId==null?user.allowedModules:roles.findById(user.teamRoleId).map(r->r.allowedModules).orElse("");
+    Set<String> granted=stored==null?Set.of():Arrays.stream(stored.split(",")).map(String::trim).filter(s->!s.isEmpty()).collect(Collectors.toSet());
     if(required.isEmpty()||required.stream().noneMatch(granted::contains)){res.sendError(403);return;}
     chain.doFilter(req,res);
   }

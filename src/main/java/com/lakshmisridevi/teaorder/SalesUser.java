@@ -10,6 +10,7 @@ class SalesUser {
   @Column(name = "password_hash", nullable = false) String passwordHash;
   // Null denotes an existing account that has not yet been migrated to team access.
   @Column(name = "team_role", length = 50) String teamRole;
+  @Column(name = "team_role_id") Long teamRoleId;
   @Column(name = "allowed_modules", length = 500) String allowedModules;
   @Column(name = "account_enabled") Boolean accountEnabled;
   protected SalesUser() {}

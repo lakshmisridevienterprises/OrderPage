@@ -21,6 +21,7 @@ class AuthControllerTest {
   @Autowired MockMvc mvc;
   @Autowired PasswordEncoder encoder;
   @MockBean SalesUserRepository users;
+  @MockBean TeamRoleRepository roles;
   @MockBean OrderRepository orders;
   @MockBean org.springframework.jdbc.core.JdbcTemplate jdbc;
 
