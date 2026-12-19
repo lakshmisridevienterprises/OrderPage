@@ -25,7 +25,7 @@ class AuthControllerTest {
   @MockBean org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   @Test void protectsOrdersWithoutLogin() throws Exception {
-    mvc.perform(get("/api/orders")).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/orders").servletPath("/api/orders")).andExpect(status().isUnauthorized());
   }
   @Test void rejectsSignupWithoutCsrf() throws Exception {
     mvc.perform(post("/signup").param("username", "salesperson").param("password", "testpass123"))
@@ -35,17 +35,31 @@ class AuthControllerTest {
     mvc.perform(post("/login").with(csrf()).param("username", "unknown").param("password", "wrongpassword"))
       .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?error"));
   }
-  @Test void storesHashedPasswordOnSignup() throws Exception {
-    mvc.perform(post("/signup").with(csrf()).param("username", "SalesPerson").param("password", "testpass123"))
-      .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?registered"));
-    ArgumentCaptor<SalesUser> capture=ArgumentCaptor.forClass(SalesUser.class);
-    verify(users).saveAndFlush(capture.capture());
-    assertEquals("salesperson",capture.getValue().username);
-    assertTrue(encoder.matches("testpass123",capture.getValue().passwordHash));
-    assertNotEquals("testpass123",capture.getValue().passwordHash);
+  @Test void disabledUserCannotSignIn() throws Exception {
+    SalesUser u=new SalesUser("office",encoder.encode("password123"));u.accountEnabled=false;
+    org.mockito.Mockito.when(users.findByUsername("office")).thenReturn(java.util.Optional.of(u));
+    mvc.perform(post("/login").with(csrf()).param("username","office").param("password","password123")).andExpect(redirectedUrl("/login?error"));
   }
-  @Test void rejectsShortPasswords() throws Exception {
-    mvc.perform(post("/signup").with(csrf()).param("username", "salesperson").param("password", "short"))
-      .andExpect(redirectedUrl("/signup?invalid"));
+  @Test void publicSignupIsDisabled() throws Exception {
+    mvc.perform(post("/signup").with(csrf()).param("username", "SalesPerson").param("password", "testpass123"))
+      .andExpect(status().isUnauthorized());
+    org.mockito.Mockito.verify(users,org.mockito.Mockito.never()).saveAndFlush(any());
+  }
+  @Test @org.springframework.security.test.context.support.WithMockUser(username="sales-office")
+  void restrictedUserIsCheckedBySecurityFilterChain() throws Exception {
+    SalesUser u=new SalesUser("sales-office","hash");u.allowedModules="SALES,PURCHASE,ATTENDANCE,STOCK";
+    org.mockito.Mockito.when(users.findByUsername("sales-office")).thenReturn(java.util.Optional.of(u));
+    mvc.perform(get("/cash.html").servletPath("/cash.html")).andExpect(status().isForbidden());
+    mvc.perform(get("/api/team").servletPath("/api/team")).andExpect(status().isForbidden());
+    mvc.perform(get("/api/suppliers").servletPath("/api/suppliers")).andExpect(status().isForbidden());
+    mvc.perform(get("/api/orders").servletPath("/api/orders")).andExpect(result->assertNotEquals(403,result.getResponse().getStatus()));
+    mvc.perform(post("/api/stock/purchases").servletPath("/api/stock/purchases").with(csrf())).andExpect(result->assertNotEquals(403,result.getResponse().getStatus()));
+    mvc.perform(post("/api/suppliers/1/payments").servletPath("/api/suppliers/1/payments").with(csrf())).andExpect(status().isForbidden());
+  }
+  @Test @org.springframework.security.test.context.support.WithMockUser(username="ramkumar")
+  void ownerPassesTeamSecurityCheck() throws Exception {
+    org.mockito.Mockito.when(users.findByUsername("ramkumar")).thenReturn(java.util.Optional.of(new SalesUser("ramkumar","hash")));
+    mvc.perform(get("/api/team").servletPath("/api/team")).andExpect(result->assertNotEquals(403,result.getResponse().getStatus()));
   }
 }
+

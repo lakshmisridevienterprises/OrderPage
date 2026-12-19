@@ -1,0 +1,35 @@
+package com.lakshmisridevi.teaorder;
+
+import java.util.Set;
+
+/** Maps application routes to the modules required to access them. */
+final class TeamAccessPolicy {
+  private TeamAccessPolicy() {}
+  static Set<String> requiredModules(String method, String path) {
+    boolean read = "GET".equals(method) || "HEAD".equals(method);
+    if (path.equals("/sales.html")) return Set.of("SALES");
+    if (path.equals("/voucher.html")) return Set.of("SALES", "DEBTORS");
+    if (path.equals("/purchase.html")) return Set.of("PURCHASE");
+    if (path.equals("/coming-soon.html")) return Set.of("ATTENDANCE");
+    if (path.equals("/stock.html")) return Set.of("STOCK");
+    if (path.equals("/products.html")) return Set.of("PRODUCTS");
+    if (path.equals("/debtors.html") || path.equals("/customer-account.html")) return Set.of("DEBTORS");
+    if (path.equals("/cash.html")) return Set.of("CASH");
+    if (path.equals("/receipt.html")) return Set.of("CASH", "DEBTORS");
+    if (path.equals("/creditors.html")) return Set.of("CREDITORS");
+    if (path.equals("/dashboard.html")) return Set.of("DASHBOARD");
+    if (path.equals("/team.html") || path.startsWith("/api/team")) return Set.of("ADMIN");
+    if (path.startsWith("/api/suppliers") || path.startsWith("/api/supplier-payments")) return Set.of("CREDITORS");
+    if (path.matches("/api/stock/purchases/[^/]+/confirm-status")) return Set.of("CREDITORS");
+    if (path.startsWith("/api/stock/purchases")) return Set.of("PURCHASE");
+    if (path.startsWith("/api/stock/")) return Set.of("STOCK", "CREDITORS");
+    if (path.startsWith("/api/products") || path.startsWith("/api/product-categories")) return read ? Set.of("PRODUCTS", "SALES", "PURCHASE", "STOCK") : Set.of("PRODUCTS");
+    if (path.startsWith("/api/accounts")) return Set.of("DEBTORS", "DASHBOARD");
+    if (path.startsWith("/api/payments")) return Set.of("CASH", "DEBTORS");
+    if (path.matches("/api/customers/[^/]+/payments")) return Set.of("DEBTORS");
+    if (path.startsWith("/api/customers") || path.startsWith("/api/towns")) return Set.of("SALES", "DEBTORS");
+    if (path.startsWith("/api/orders")) return read ? Set.of("SALES", "DEBTORS", "DASHBOARD") : Set.of("SALES");
+    return Set.of();
+  }
+}
+
