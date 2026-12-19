@@ -81,6 +81,7 @@ class ApiController {
       em.createQuery("from OrderLine l join fetch l.product where l.order.id=:orderId",OrderLine.class).setParameter("orderId",o.id).getResultList().stream()
         .map(l -> new OrderItemSummary(l.product.id,l.product.name,l.product.packSize,l.quantity,l.unitPrice,l.lineTotal,l.product.getStockQuantity())).toList())).toList();
   }
+  @GetMapping("/dispatch/orders") List<DispatchOrderSummary> dispatchOrders(){return orders().stream().map(o->{Customer c=em.find(Customer.class,o.customerId());return new DispatchOrderSummary(o.id(),o.customerId(),o.townId(),o.customerName(),c==null?null:c.shopName,o.townName(),o.phone(),c==null?null:c.address,o.notes(),o.createdAt(),o.createdBy(),o.fulfillmentStatus(),o.dispatchedAt(),o.dispatchedBy(),o.lines().stream().map(l->new DispatchItemSummary(l.productId(),l.productName(),l.packSize(),l.quantity(),l.availableStock())).toList());}).toList();}
   @PostMapping("/orders") @ResponseStatus(HttpStatus.CREATED) @Transactional OrderResponse create(@Valid @RequestBody CreateOrder request, Principal principal){
     Customer customer=em.find(Customer.class,request.customerId(),LockModeType.PESSIMISTIC_WRITE); if(customer==null||Boolean.TRUE.equals(customer.archived)) throw new IllegalArgumentException("Customer was not found");
     Map<Long,Product> products=orderProducts(request.lines());
@@ -190,6 +191,9 @@ record AccountSummary(Long customerId,String customerName,String shopName,String
 record PaymentSummary(Long id,Long customerId,String customerName,Long townId,String townName,BigDecimal amount,String paymentMethod,String receivedBy,LocalDateTime receivedAt,Long legacyOrderId,boolean hasImage){}
 record OrderSummary(Long id,Long customerId,Long townId,String customerName,String townName,String phone,String notes,BigDecimal total,LocalDateTime createdAt,String createdBy,String paymentStatus,String paymentMethod,String receivedBy,LocalDateTime receivedAt,String fulfillmentStatus,LocalDateTime dispatchedAt,String dispatchedBy,List<OrderItemSummary> lines){}
 record OrderItemSummary(Long productId,String productName,String packSize,BigDecimal quantity,BigDecimal unitPrice,BigDecimal lineTotal,BigDecimal availableStock){}
+record DispatchItemSummary(Long productId,String productName,String packSize,BigDecimal quantity,BigDecimal availableStock){}
+record DispatchOrderSummary(Long id,Long customerId,Long townId,String customerName,String shopName,String townName,String phone,String address,String notes,LocalDateTime createdAt,String createdBy,String fulfillmentStatus,LocalDateTime dispatchedAt,String dispatchedBy,List<DispatchItemSummary> lines){}
+
 
 
 

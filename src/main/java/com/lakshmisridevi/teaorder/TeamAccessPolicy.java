@@ -8,6 +8,7 @@ final class TeamAccessPolicy {
   static Set<String> requiredModules(String method, String path) {
     boolean read = "GET".equals(method) || "HEAD".equals(method);
     if (path.equals("/sales.html")) return Set.of("SALES");
+    if (path.equals("/dispatch.html")) return Set.of("DISPATCH");
     if (path.equals("/voucher.html")) return Set.of("SALES", "DEBTORS");
     if (path.equals("/purchase.html")) return Set.of("PURCHASE");
     if (path.equals("/coming-soon.html")) return Set.of("ATTENDANCE");
@@ -28,8 +29,11 @@ final class TeamAccessPolicy {
     if (path.startsWith("/api/payments")) return Set.of("CASH", "DEBTORS");
     if (path.matches("/api/customers/[^/]+/payments")) return Set.of("DEBTORS");
     if (path.startsWith("/api/customers") || path.startsWith("/api/towns")) return Set.of("SALES", "DEBTORS");
+    if (path.equals("/api/dispatch/orders") && read) return Set.of("DISPATCH");
+    if (path.matches("/api/orders/[^/]+/dispatch") && "POST".equals(method)) return Set.of("SALES", "DISPATCH");
     if (path.startsWith("/api/orders")) return read ? Set.of("SALES", "DEBTORS", "DASHBOARD") : Set.of("SALES");
     return Set.of();
   }
 }
+
 

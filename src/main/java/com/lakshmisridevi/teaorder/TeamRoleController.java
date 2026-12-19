@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController @RequestMapping("/api/team/roles")
 class TeamRoleController {
-  static final Set<String> MODULES=Set.of("SALES","PURCHASE","ATTENDANCE","STOCK","CASH","PRODUCTS","DEBTORS","CREDITORS","DASHBOARD");
+  static final Set<String> MODULES=Set.of("SALES","PURCHASE","ATTENDANCE","STOCK","CASH","PRODUCTS","DEBTORS","CREDITORS","DASHBOARD","DISPATCH");
   private final TeamRoleRepository roles;
   TeamRoleController(TeamRoleRepository roles){this.roles=roles;}
   @GetMapping List<TeamRoleView> list(){return roles.findAll().stream().sorted(Comparator.comparing(r->r.name.toLowerCase(Locale.ROOT))).map(TeamRoleController::view).toList();}
@@ -20,4 +20,5 @@ class TeamRoleController {
 }
 record TeamRoleRequest(String name,Set<String> modules){}
 record TeamRoleView(Long id,String name,List<String> modules){}
+
 
