@@ -5,8 +5,6 @@ import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.stereotype.Service;
@@ -15,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 /** Executes only predefined, read-only queries; no model-generated SQL is used. */
 @Service
 class SalesInsightsService {
-  private static final ZoneId INDIA=ZoneId.of("Asia/Kolkata");
   @PersistenceContext EntityManager em;
 
   @Transactional(readOnly=true)
@@ -25,7 +22,8 @@ class SalesInsightsService {
     if(plan.from().isAfter(plan.to())||plan.from().plusDays(366).isBefore(plan.to()))throw new IllegalArgumentException("Choose a valid date range of at most 367 days.");
     String town=plan.town()==null?"":plan.town().trim();if(town.length()>200)throw new IllegalArgumentException("Town name is too long.");
     String canonical=null;if(!town.isEmpty()){List<String> matches=em.createQuery("select t.name from Town t where lower(t.name)=:name",String.class).setParameter("name",town.toLowerCase(Locale.ROOT)).setMaxResults(2).getResultList();if(matches.size()!=1)throw new IllegalArgumentException("I could not find a unique town named '"+town+"'. Please use its exact name.");canonical=matches.get(0);}
-    var start=plan.from().atStartOfDay(INDIA).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();var end=plan.to().plusDays(1).atStartOfDay(INDIA).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    // Order timestamps are stored as India-local LocalDateTime values, not UTC instants.
+    var start=plan.from().atStartOfDay();var end=plan.to().plusDays(1).atStartOfDay();
     String filter=" where (o.fulfillmentStatus='DISPATCHED' or o.fulfillmentStatus is null) and coalesce(o.dispatchedAt,o.createdAt)>=:start and coalesce(o.dispatchedAt,o.createdAt)<:end"+(canonical==null?"":" and lower(o.customer.town.name)=:town");
     var sum=em.createQuery("select coalesce(sum(o.total),0) from TeaOrder o"+filter,BigDecimal.class).setParameter("start",start).setParameter("end",end);
     var count=em.createQuery("select count(o) from TeaOrder o"+filter,Long.class).setParameter("start",start).setParameter("end",end);
