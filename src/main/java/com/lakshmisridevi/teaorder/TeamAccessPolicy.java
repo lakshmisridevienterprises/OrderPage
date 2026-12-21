@@ -21,6 +21,7 @@ final class TeamAccessPolicy {
     if (path.equals("/dashboard.html")) return Set.of("DASHBOARD");
     if (path.equals("/team.html") || path.startsWith("/api/team")) return Set.of("ADMIN");
     if (path.startsWith("/api/suppliers") || path.startsWith("/api/supplier-payments")) return Set.of("CREDITORS");
+    if (path.matches("/api/stock/purchases/bills/[^/]+/image") && read) return Set.of("PURCHASE", "STOCK", "CREDITORS");
     if (path.matches("/api/stock/purchases/[^/]+/confirm-status")) return Set.of("CREDITORS");
     if (path.startsWith("/api/stock/purchases")) return Set.of("PURCHASE");
     if (path.startsWith("/api/stock/")) return Set.of("STOCK", "CREDITORS");

@@ -13,5 +13,9 @@ class TeamAccessPolicyTest {
   @Test void blocksUnassignedPagesAndPurchaseWrites(){
     for(String p:new String[]{"/purchase.html","/creditors.html","/dashboard.html","/api/suppliers","/api/stock/purchases"})assertFalse(allowed("POST",p),p);
   }
+  @Test void purchaseBillImagesRequireInventoryOrCreditorAccess(){
+    assertEquals(Set.of("PURCHASE","STOCK","CREDITORS"),TeamAccessPolicy.requiredModules("GET","/api/stock/purchases/bills/1/image"));
+    assertEquals(Set.of("PURCHASE"),TeamAccessPolicy.requiredModules("POST","/api/stock/purchases/bills"));
+  }
 }
 
