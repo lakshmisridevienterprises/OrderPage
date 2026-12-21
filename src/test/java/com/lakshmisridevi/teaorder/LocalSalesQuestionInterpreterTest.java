@@ -18,4 +18,10 @@ class LocalSalesQuestionInterpreterTest {
     LocalSalesQuestionInterpreter parser=new LocalSalesQuestionInterpreter();EntityManager em=mock(EntityManager.class);parser.em=em;@SuppressWarnings("unchecked") TypedQuery<String> towns=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select t.name"),eq(String.class))).thenReturn(towns);when(towns.getResultList()).thenReturn(List.of("Guntur"));
     for(String q:List.of("sales today in Missingville","show stock today","today sales and stock","show sales in December","show total sales","show pending orders today","sales today by ramkumar","which town had the highest sales today"))assertEquals("unsupported",parser.interpret(q,null).metric(),q);
   }
+  @Test void parsesCustomDatesAndDispatchCounts(){
+    LocalSalesQuestionInterpreter parser=new LocalSalesQuestionInterpreter();EntityManager em=mock(EntityManager.class);parser.em=em;@SuppressWarnings("unchecked") TypedQuery<String> towns=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select t.name"),eq(String.class))).thenReturn(towns);when(towns.getResultList()).thenReturn(List.of("Guntur"));
+    var sales=parser.interpret("sales on 15/12/2026 in Guntur",null);assertEquals("sales_total",sales.metric());assertEquals(LocalDate.of(2026,12,15),sales.from());assertEquals(sales.from(),sales.to());assertEquals("Guntur",sales.town());
+    var dispatch=parser.interpret("dispatches from 2026-12-01 to 2026-12-15",null);assertEquals("order_count",dispatch.metric());assertEquals(LocalDate.of(2026,12,1),dispatch.from());assertEquals(LocalDate.of(2026,12,15),dispatch.to());
+    assertEquals("unsupported",parser.interpret("sales on 31/02/2026",null).metric());assertEquals("unsupported",parser.interpret("sales on 2026-12-01 and 2026-12-15",null).metric());
+  }
 }

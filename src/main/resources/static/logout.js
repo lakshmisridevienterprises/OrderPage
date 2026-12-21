@@ -3,3 +3,5 @@ document.addEventListener('DOMContentLoaded',()=>{const host=document.querySelec
 
 (()=>{const css=document.createElement('link');css.rel='stylesheet';css.href='/dispatch-notifications.css';document.head.append(css);const script=document.createElement('script');script.src='/dispatch-notifications.js';script.defer=true;document.head.append(script)})();
 
+
+(()=>{if(["/voucher.html","/receipt.html","/sales-chat.html"].includes(location.pathname))return;const script=document.createElement("script");script.src="/sales-widget.js";script.defer=true;document.head.append(script)})();
