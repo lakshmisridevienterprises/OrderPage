@@ -26,6 +26,8 @@ final class TeamAccessPolicy {
     if (path.matches("/api/stock/purchases/[^/]+/confirm-status")) return Set.of("CREDITORS");
     if (path.startsWith("/api/stock/purchases")) return Set.of("PURCHASE");
     if (path.startsWith("/api/stock/")) return Set.of("STOCK", "CREDITORS");
+    if ("POST".equals(method) && (path.equals("/api/products") || path.equals("/api/product-categories"))) return Set.of("PRODUCTS", "PURCHASE");
+    if ("PATCH".equals(method) && path.matches("/api/products/[^/]+")) return Set.of("PRODUCTS", "PURCHASE");
     if (path.startsWith("/api/products") || path.startsWith("/api/product-categories")) return read ? Set.of("PRODUCTS", "SALES", "PURCHASE", "STOCK") : Set.of("PRODUCTS");
     if (path.startsWith("/api/accounts")) return Set.of("DEBTORS", "DASHBOARD");
     if (path.startsWith("/api/payments")) return Set.of("CASH", "DEBTORS");

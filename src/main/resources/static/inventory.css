@@ -5,3 +5,4 @@
 .purchase-line{align-items:end;margin:16px 0;padding:16px;border:1px solid #e6eade;border-radius:12px}#balances section{margin-top:22px}#filterCategory{margin:8px 0 10px}#message a,.table-wrap a{color:#315e47;font-weight:700}
 
 .supplier-dialog{width:min(440px,calc(100% - 32px));border:0}.supplier-dialog::backdrop{background:#102a22aa}.supplier-error{color:#a13c31}
+[hidden]{display:none!important}.supplier-dialog label{margin:12px 0}.supplier-dialog{max-height:90vh;overflow:auto}#purchaseProductError{color:#a13c31}
