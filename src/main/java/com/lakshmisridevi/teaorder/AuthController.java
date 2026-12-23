@@ -16,7 +16,7 @@ class AuthController {
   AuthController(SalesUserRepository users, PasswordEncoder passwords) { this.users = users; this.passwords = passwords; }
   @GetMapping("/login") String login() { return "forward:/login.html"; }
   @GetMapping("/signup") String signup() { return "forward:/signup.html"; }
-  @GetMapping("/auth/csrf") @ResponseBody CsrfToken csrf(CsrfToken token) { return token; }
+  @GetMapping("/auth/csrf") @ResponseBody CsrfToken csrf(CsrfToken token, jakarta.servlet.http.HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); return token; }
   @PostMapping("/signup") String register(@RequestParam String username, @RequestParam String password) {
     String name = username.trim().toLowerCase(Locale.ROOT);
     if (!name.matches("[a-z0-9._-]{3,50}") || password.length() < 8 || password.length() > 72)

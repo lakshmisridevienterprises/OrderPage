@@ -32,6 +32,19 @@ class AuthControllerTest {
     mvc.perform(post("/signup").param("username", "salesperson").param("password", "testpass123"))
       .andExpect(status().isForbidden());
   }
+  @Test @org.springframework.security.test.context.support.WithMockUser(username="ramkumar")
+  void logoutUsesFreshSessionTokenAndInvalidatesSession() throws Exception {
+    org.mockito.Mockito.when(users.findByUsername("ramkumar")).thenReturn(java.util.Optional.of(new SalesUser("ramkumar","hash")));
+    var response=mvc.perform(get("/auth/csrf").servletPath("/auth/csrf")).andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn();
+    var session=(org.springframework.mock.web.MockHttpSession)response.getRequest().getSession(false);
+    var token=new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getResponse().getContentAsString());
+    mvc.perform(post("/logout").session(session).header(token.get("headerName").asText(),token.get("token").asText())).andExpect(status().isNoContent());
+    assertTrue(session.isInvalid());
+  }
+  @Test @org.springframework.security.test.context.support.WithMockUser(username="ramkumar")
+  void logoutStillRejectsMissingCsrfToken() throws Exception {
+    mvc.perform(post("/logout")).andExpect(status().isForbidden());
+  }
   @Test void incorrectCredentialsReturnToLoginWithError() throws Exception {
     mvc.perform(post("/login").with(csrf()).param("username", "unknown").param("password", "wrongpassword"))
       .andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login?error"));
