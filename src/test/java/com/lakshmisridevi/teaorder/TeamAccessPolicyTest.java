@@ -17,5 +17,12 @@ class TeamAccessPolicyTest {
     assertEquals(Set.of("PURCHASE","STOCK","CREDITORS"),TeamAccessPolicy.requiredModules("GET","/api/stock/purchases/bills/1/image"));
     assertEquals(Set.of("PURCHASE"),TeamAccessPolicy.requiredModules("POST","/api/stock/purchases/bills"));
   }
+  @Test void expenseAndProfitReportsRequireTheirOwnPermissions(){
+    assertEquals(Set.of("EXPENSES"),TeamAccessPolicy.requiredModules("GET","/expenses.html"));
+    assertEquals(Set.of("EXPENSES"),TeamAccessPolicy.requiredModules("POST","/api/expenses"));
+    assertEquals(Set.of("DASHBOARD"),TeamAccessPolicy.requiredModules("GET","/api/profit-loss"));
+    assertEquals(Set.of("CREDITORS","DASHBOARD"),TeamAccessPolicy.requiredModules("GET","/api/suppliers"));
+    assertEquals(Set.of("CREDITORS"),TeamAccessPolicy.requiredModules("POST","/api/suppliers/1/payments"));
+  }
 }
 
