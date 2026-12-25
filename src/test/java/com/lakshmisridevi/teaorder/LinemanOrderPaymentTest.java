@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class LinemanOrderPaymentTest {
+  @Test void refusesPaymentWhenCustomerChangesDuringLock(){EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Customer old=new Customer();old.id=1L;Customer replacement=new Customer();replacement.id=2L;TeaOrder order=new TeaOrder();order.customer=old;when(em.find(TeaOrder.class,5L)).thenReturn(order);when(em.find(Customer.class,1L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(old);doAnswer(inv->{order.customer=replacement;return null;}).when(em).refresh(order,LockModeType.PESSIMISTIC_WRITE);assertThrows(IllegalArgumentException.class,()->api.orderPayment(5L,new LinemanPaymentRequest(BigDecimal.TEN,PaymentMethod.CASH,UUID.randomUUID()),null,()->"lineman"));verify(em,never()).persist(any());}
   @Test void excessOrderPaymentBecomesCustomerCredit() throws Exception {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Customer customer=new Customer();customer.id=2L;TeaOrder order=new TeaOrder();order.id=5L;order.customer=customer;order.total=new BigDecimal("100.00");order.fulfillmentStatus="DISPATCHED";order.paymentStatus="PENDING";
     when(em.find(TeaOrder.class,5L)).thenReturn(order);when(em.find(Customer.class,2L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);
