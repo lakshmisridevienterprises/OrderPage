@@ -100,12 +100,23 @@ class ApiController {
     List<TeaOrder> existing=em.createQuery("from TeaOrder o where o.requestKey=:key",TeaOrder.class).setParameter("key",key).setMaxResults(1).getResultList();
     if(!existing.isEmpty()){TeaOrder earlier=existing.get(0);if(!principal.getName().equals(earlier.createdBy)||!fingerprint.equals(earlier.requestFingerprint))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT,"This order request was already used with different details.");return new OrderResponse(earlier.id,earlier.total,"Order #"+earlier.id+" was already created");}
     Customer customer=em.find(Customer.class,request.customerId(),LockModeType.PESSIMISTIC_WRITE); if(customer==null||Boolean.TRUE.equals(customer.archived)) throw new IllegalArgumentException("Customer was not found");
+    List<DuplicateOrderMatch> matches=matchingOpenOrders(customer.id,request.lines());
+    Set<Long> matchedIds=matches.stream().map(DuplicateOrderMatch::id).collect(java.util.stream.Collectors.toSet());
+    Set<Long> confirmed=request.confirmedDuplicateOrderIds()==null?Set.of():new java.util.HashSet<>(request.confirmedDuplicateOrderIds());
+    if(!matchedIds.isEmpty()&&!matchedIds.equals(confirmed))throw new MatchingOpenOrderException(matches);
     Map<Long,Product> products=orderProducts(request.lines());
     TeaOrder order=new TeaOrder(); order.requestKey=key;order.requestFingerprint=fingerprint;order.customer=customer; order.notes=request.notes(); order.createdAt=LocalDateTime.now(ZoneId.of("Asia/Kolkata")); order.createdBy=principal.getName(); order.fulfillmentStatus="OPEN"; order.paymentStatus="NOT_DISPATCHED"; em.persist(order);
     saveLines(order,request.lines(),products);
     em.flush(); return new OrderResponse(order.id,order.total,"Order #"+order.id+" created successfully");
   }
   private static String orderFingerprint(CreateOrder request){try{String notes=request.notes();StringBuilder s=new StringBuilder().append(request.customerId()).append('|').append(notes==null?-1:notes.length()).append(':');if(notes!=null)s.append(notes);for(LineRequest line:request.lines())s.append('|').append(line.productId()).append(':').append(line.quantity().stripTrailingZeros().toPlainString()).append(':').append(line.unitPrice()==null?"default":line.unitPrice().stripTrailingZeros().toPlainString());return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(s.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException("Unable to validate the order request",e);}}
+  private List<DuplicateOrderMatch> matchingOpenOrders(Long customerId,List<LineRequest> requested){
+    Map<Long,BigDecimal> wanted=new TreeMap<>();for(LineRequest line:requested)wanted.merge(line.productId(),line.quantity(),BigDecimal::add);wanted.replaceAll((id,qty)->qty.stripTrailingZeros());
+    List<OrderLine> existing=em.createQuery("select l from OrderLine l join fetch l.order o join fetch l.product where o.customer.id=:customerId and o.fulfillmentStatus='OPEN'",OrderLine.class).setParameter("customerId",customerId).getResultList();
+    Map<Long,Map<Long,BigDecimal>> quantities=new TreeMap<>();Map<Long,TeaOrder> orders=new TreeMap<>();
+    for(OrderLine l:existing){orders.put(l.order.id,l.order);quantities.computeIfAbsent(l.order.id,k->new TreeMap<>()).merge(l.product.id,l.quantity,BigDecimal::add);}
+    List<DuplicateOrderMatch> matches=new java.util.ArrayList<>();quantities.forEach((id,items)->{items.replaceAll((product,qty)->qty.stripTrailingZeros());if(items.equals(wanted)){TeaOrder order=orders.get(id);matches.add(new DuplicateOrderMatch(id,order.createdBy,order.createdAt,order.total));}});return matches;
+  }
   private Map<Long,Product> orderProducts(List<LineRequest> lines){Map<Long,Product> products=new TreeMap<>();for(Long productId:lines.stream().map(LineRequest::productId).distinct().sorted().toList()){Product p=em.find(Product.class,productId,LockModeType.PESSIMISTIC_WRITE);if(p==null||Boolean.TRUE.equals(p.archived))throw new IllegalArgumentException("Product was not found");products.put(productId,p);}return products;}
   private void saveLines(TeaOrder order,List<LineRequest> lines,Map<Long,Product> products){order.total=BigDecimal.ZERO;for(LineRequest input:lines){Product p=products.get(input.productId());BigDecimal price=input.unitPrice()==null?p.price:input.unitPrice();OrderLine l=new OrderLine();l.order=order;l.product=p;l.quantity=input.quantity();l.unitPrice=price;l.lineTotal=price.multiply(input.quantity()).setScale(2,java.math.RoundingMode.HALF_UP);order.total=order.total.add(l.lineTotal);em.persist(l);}}
   private record LockedOrderCustomer(TeaOrder order,Customer previous,Customer replacement){}
@@ -188,7 +199,7 @@ class ApiController {
     Customer customer=em.find(Customer.class,id,LockModeType.PESSIMISTIC_WRITE);if(customer==null)throw new IllegalArgumentException("Customer was not found");
     List<TeaOrder> open=em.createQuery("from TeaOrder o where o.customer.id=:id and o.paymentStatus in ('PENDING','PARTIAL') order by o.createdAt,o.id",TeaOrder.class).setParameter("id",id).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
     BigDecimal balance=BigDecimal.ZERO;Map<Long,BigDecimal> outstanding=new java.util.LinkedHashMap<>();for(TeaOrder o:open){BigDecimal due=o.total.subtract(allocated(o.id));outstanding.put(o.id,due);balance=balance.add(due);}
-    
+
     CustomerPayment payment=new CustomerPayment();payment.customer=customer;payment.amount=input.amount();payment.method=input.paymentMethod().name();payment.receivedBy=principal.getName();payment.receivedAt=LocalDateTime.now();em.persist(payment);
     BigDecimal remaining=input.amount();for(TeaOrder o:open){if(remaining.signum()==0)break;BigDecimal due=outstanding.get(o.id),applied=remaining.min(due);if(applied.signum()==0)continue;PaymentAllocation a=new PaymentAllocation();a.payment=payment;a.saleOrder=o;a.amount=applied;em.persist(a);remaining=remaining.subtract(applied);o.paymentStatus=applied.compareTo(due)==0?"RECEIVED":"PARTIAL";if(o.paymentStatus.equals("RECEIVED")){o.receivedAt=payment.receivedAt;o.receivedBy=payment.receivedBy;o.paymentMethod=payment.method;}}
     customer.creditBalance=customerCredit(customer).add(remaining);em.flush(); Map<String,String> result=new java.util.HashMap<>(); result.put("message","Payment received successfully"); result.put("balance",balance.subtract(input.amount()).max(BigDecimal.ZERO).toPlainString());result.put("credit",customer.creditBalance.toPlainString()); if(payment.id!=null) result.put("receiptId",payment.id.toString()); return result;
@@ -220,8 +231,11 @@ class ApiController {
     return java.util.Map.of("message","Payment marked as received");
   }
   @ResponseStatus(HttpStatus.BAD_REQUEST) @ExceptionHandler({IllegalArgumentException.class}) java.util.Map<String,String> invalid(Exception e){return java.util.Map.of("message",e.getMessage());}
+  @ExceptionHandler(MatchingOpenOrderException.class) org.springframework.http.ResponseEntity<Map<String,Object>> matchingOrder(MatchingOpenOrderException e){return org.springframework.http.ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("code","MATCHING_OPEN_ORDER","orders",e.matches));}
 }
-record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@NotNull @Valid LineRequest> lines, java.util.UUID requestId){CreateOrder(Long customerId,String notes,List<LineRequest> lines){this(customerId,notes,lines,null);}}
+record DuplicateOrderMatch(Long id,String createdBy,LocalDateTime createdAt,BigDecimal total){}
+class MatchingOpenOrderException extends RuntimeException {final List<DuplicateOrderMatch> matches;MatchingOpenOrderException(List<DuplicateOrderMatch> matches){this.matches=matches;}}
+record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@NotNull @Valid LineRequest> lines, java.util.UUID requestId,List<Long> confirmedDuplicateOrderIds){CreateOrder(Long customerId,String notes,List<LineRequest> lines){this(customerId,notes,lines,null,null);}CreateOrder(Long customerId,String notes,List<LineRequest> lines,java.util.UUID requestId){this(customerId,notes,lines,requestId,null);}}
 record ChangeOrderCustomer(@NotNull Long customerId){}
 record RenameRequest(@NotBlank @Size(max=200) String name){}
 record ProductCategoryRequest(@Size(max=100) String category){}
