@@ -10,6 +10,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class LocalSalesQuestionInterpreterTest {
+  @Test void recognizesCustomersAndCurrentStockWithoutGuessingDates(){
+    LocalSalesQuestionInterpreter parser=new LocalSalesQuestionInterpreter();
+    for(String q:List.of("How many customers do we have?","Total number of customers","What is the total customer count"))assertEquals("customer_count",parser.interpret(q,null).metric(),q);
+    assertEquals("stock",parser.interpret("Show stock",null).metric());assertNull(parser.interpret("Show stock",null).productQuery());
+    assertEquals("zzz 50 gms",parser.interpret("Stock of ZZZ 50 GMS?",null).productQuery());
+    assertEquals("godavari",parser.interpret("How much Godavari is in stock?",null).productQuery());
+    assertEquals("unsupported",parser.interpret("How many customers in Guntur?",null).metric());
+    assertEquals("unsupported",parser.interpret("Show sales and stock",null).metric());
+    assertEquals("unsupported",parser.interpret("Show stock today",null).metric());
+    assertEquals("unsupported",parser.interpret("What about yesterday?",new SalesInsightPlan("stock",LocalDate.now(),LocalDate.now(),null)).metric());
+  }
   @Test void supportsTodayAndFollowUpTownWithoutSendingDataElsewhere(){
     LocalSalesQuestionInterpreter parser=new LocalSalesQuestionInterpreter();EntityManager em=mock(EntityManager.class);parser.em=em;@SuppressWarnings("unchecked") TypedQuery<String> towns=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select t.name"),eq(String.class))).thenReturn(towns);when(towns.getResultList()).thenReturn(List.of("Devarapalli","Guntur"));LocalDate today=LocalDate.now(ZoneId.of("Asia/Kolkata"));
     SalesInsightPlan first=parser.interpret("What are today's sales?",null);assertEquals("sales_total",first.metric());assertEquals(today,first.from());assertNull(first.town());SalesInsightPlan follow=parser.interpret("What about Devarapalli?",first);assertEquals(today,follow.from());assertEquals("Devarapalli",follow.town());assertEquals("sales_total",follow.metric());assertNull(parser.interpret("Today's sales",follow).town());assertEquals("Devarapalli",parser.interpret("What about yesterday?",follow).town());SalesInsightPlan count=parser.interpret("How many orders this month in Guntur?",null);assertEquals("order_count",count.metric());assertEquals(today.withDayOfMonth(1),count.from());assertEquals("Guntur",count.town());

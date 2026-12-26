@@ -11,6 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class SalesInsightsServiceTest {
+  @Test void countsOnlyActiveCustomers(){
+    SalesInsightsService service=new SalesInsightsService();EntityManager em=mock(EntityManager.class);service.em=em;
+    @SuppressWarnings("unchecked") TypedQuery<Long> count=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(contains("coalesce(c.archived,false)=false"),eq(Long.class))).thenReturn(count);when(count.getSingleResult()).thenReturn(15L);
+    var answer=service.answer(new SalesInsightPlan("customer_count",LocalDate.now(),LocalDate.now(),null));assertTrue(answer.message().contains("15 active customers"));assertTrue(answer.message().contains("Archived customers are not included"));
+  }
+  @Test void reportsEachProductsOwnRecordedUnitAndHandlesNoMatch(){
+    SalesInsightsService service=new SalesInsightsService();EntityManager em=mock(EntityManager.class);service.em=em;
+    @SuppressWarnings("unchecked") TypedQuery<Product> query=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select p from Product"),eq(Product.class))).thenReturn(query);
+    Product tea=new Product("Tea","kg",BigDecimal.TEN);tea.stockQuantity=new BigDecimal("3.500");Product ghee=new Product("Ghee","litre",BigDecimal.TEN);ghee.stockQuantity=new BigDecimal("2.000");when(query.getResultList()).thenReturn(List.of(tea,ghee),List.of());
+    var all=service.answer(new SalesInsightPlan("stock",LocalDate.now(),LocalDate.now(),null));assertTrue(all.message().contains("Tea (kg): 3.5 kg"));assertTrue(all.message().contains("Ghee (litre): 2 litre"));assertTrue(all.message().contains("not converted or added together"));
+    var missing=service.answer(new SalesInsightPlan("stock",LocalDate.now(),LocalDate.now(),null,"missing"));verify(query).setParameter("term","missing");assertTrue(missing.message().contains("could not find"));
+  }
   @Test void usesIndiaDayBoundariesAndExactTownForDispatchedSales(){
     SalesInsightsService service=new SalesInsightsService();EntityManager em=mock(EntityManager.class);service.em=em;
     @SuppressWarnings("unchecked") TypedQuery<String> towns=mock(TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("select t.name"),eq(String.class))).thenReturn(towns);when(towns.getResultList()).thenReturn(List.of("Devarapalli"));
