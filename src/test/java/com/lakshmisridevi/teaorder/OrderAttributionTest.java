@@ -11,25 +11,26 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class OrderAttributionTest {
+  @SuppressWarnings("unchecked") private void prepareCreate(EntityManager em){Query lock=mock(Query.class,RETURNS_SELF);when(em.createNativeQuery(startsWith("select 1 from pg_advisory"))).thenReturn(lock);jakarta.persistence.TypedQuery<TeaOrder> existing=mock(jakarta.persistence.TypedQuery.class,RETURNS_SELF);when(em.createQuery(startsWith("from TeaOrder o where o.requestKey"),eq(TeaOrder.class))).thenReturn(existing);when(existing.getResultList()).thenReturn(List.of());}
   @Test void dispatchRejectsDisabledOrNonLineman(){EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;TeaOrder order=new TeaOrder();order.fulfillmentStatus="OPEN";order.customer=new Customer();order.customer.id=1L;when(em.find(TeaOrder.class,5L)).thenReturn(order);when(em.find(Customer.class,1L,LockModeType.PESSIMISTIC_WRITE)).thenReturn(order.customer);SalesUser user=new SalesUser("user","hash");user.teamRole="Sales Office";when(em.find(SalesUser.class,9L)).thenReturn(user);assertThrows(IllegalArgumentException.class,()->api.dispatch(5L,new DispatchRequest(9L),()->"dispatcher"));user.teamRole="LINEMEN";user.accountEnabled=false;assertThrows(IllegalArgumentException.class,()->api.dispatch(5L,new DispatchRequest(9L),()->"dispatcher"));verify(em,never()).persist(any());}
   @Test void fractionalOrderKeepsStockAndRoundsMoney() {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Customer customer=new Customer();Product product=new Product();product.price=new BigDecimal("101.00");product.stockQuantity=new BigDecimal("2.000");
     when(em.find(Customer.class,1L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
-    OrderResponse result=api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,new BigDecimal("0.5"),null))),()->"seller");
+    prepareCreate(em);OrderResponse result=api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,new BigDecimal("0.5"),null)),java.util.UUID.randomUUID()),()->"seller");
     assertEquals(0,new BigDecimal("2.000").compareTo(product.stockQuantity));assertEquals(new BigDecimal("50.50"),result.total());
   }
   @Test void newOrderRecordsAuthenticatedSalespersonAndPendingPayment() {
     EntityManager em=mock(EntityManager.class); ApiController api=new ApiController();api.em=em;
     Customer customer=new Customer();Product product=new Product();product.price=new BigDecimal("100.00");product.stockQuantity=new BigDecimal("10");
     when(em.find(Customer.class,1L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
-    api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,new BigDecimal("2"),new BigDecimal("75.00")))),()->"salesperson");
+    prepareCreate(em);api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,new BigDecimal("2"),new BigDecimal("75.00"))),java.util.UUID.randomUUID()),()->"salesperson");
     ArgumentCaptor<Object> saved=ArgumentCaptor.forClass(Object.class);verify(em,times(2)).persist(saved.capture());
     TeaOrder order=(TeaOrder)saved.getAllValues().get(0);assertEquals("salesperson",order.createdBy);assertEquals("NOT_DISPATCHED",order.paymentStatus);assertEquals("OPEN",order.fulfillmentStatus);assertEquals(new BigDecimal("150.00"),order.total);
   }
   @Test void insufficientStockAllowsOrderWithoutReducingStock() {
     EntityManager em=mock(EntityManager.class);ApiController api=new ApiController();api.em=em;Customer customer=new Customer();Product product=new Product();product.name="Tea";product.stockQuantity=new BigDecimal("3");
     when(em.find(Customer.class,1L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(customer);when(em.find(Product.class,2L,jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)).thenReturn(product);
-    api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,new BigDecimal("2"),BigDecimal.ONE),new LineRequest(2L,new BigDecimal("2"),BigDecimal.ONE))),()->"seller");
+    prepareCreate(em);api.create(new CreateOrder(1L,"",List.of(new LineRequest(2L,new BigDecimal("2"),BigDecimal.ONE),new LineRequest(2L,new BigDecimal("2"),BigDecimal.ONE)),java.util.UUID.randomUUID()),()->"seller");
     assertEquals(new BigDecimal("3"),product.stockQuantity);verify(em,times(3)).persist(any());
   }
   @Test void dispatchChecksCombinedStockAndCannotRunTwice(){

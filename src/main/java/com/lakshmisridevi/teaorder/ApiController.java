@@ -95,12 +95,17 @@ class ApiController {
     Map<Long,Product> products=orderProducts(lines);em.createQuery("delete from OrderLine l where l.order.id=:id").setParameter("id",id).executeUpdate();saveLines(order,lines,products);em.flush();return Map.of("message","Order items updated successfully");
   }
   @PostMapping("/orders") @ResponseStatus(HttpStatus.CREATED) @Transactional OrderResponse create(@Valid @RequestBody CreateOrder request, Principal principal){
+    if(request.requestId()==null)throw new IllegalArgumentException("Please refresh the page before creating an order.");
+    String key=request.requestId().toString(),fingerprint=orderFingerprint(request);em.createNativeQuery("select 1 from pg_advisory_xact_lock(hashtextextended(:key,0))").setParameter("key",key).getSingleResult();
+    List<TeaOrder> existing=em.createQuery("from TeaOrder o where o.requestKey=:key",TeaOrder.class).setParameter("key",key).setMaxResults(1).getResultList();
+    if(!existing.isEmpty()){TeaOrder earlier=existing.get(0);if(!principal.getName().equals(earlier.createdBy)||!fingerprint.equals(earlier.requestFingerprint))throw new org.springframework.web.server.ResponseStatusException(HttpStatus.CONFLICT,"This order request was already used with different details.");return new OrderResponse(earlier.id,earlier.total,"Order #"+earlier.id+" was already created");}
     Customer customer=em.find(Customer.class,request.customerId(),LockModeType.PESSIMISTIC_WRITE); if(customer==null||Boolean.TRUE.equals(customer.archived)) throw new IllegalArgumentException("Customer was not found");
     Map<Long,Product> products=orderProducts(request.lines());
-    TeaOrder order=new TeaOrder(); order.customer=customer; order.notes=request.notes(); order.createdAt=LocalDateTime.now(ZoneId.of("Asia/Kolkata")); order.createdBy=principal.getName(); order.fulfillmentStatus="OPEN"; order.paymentStatus="NOT_DISPATCHED"; em.persist(order);
+    TeaOrder order=new TeaOrder(); order.requestKey=key;order.requestFingerprint=fingerprint;order.customer=customer; order.notes=request.notes(); order.createdAt=LocalDateTime.now(ZoneId.of("Asia/Kolkata")); order.createdBy=principal.getName(); order.fulfillmentStatus="OPEN"; order.paymentStatus="NOT_DISPATCHED"; em.persist(order);
     saveLines(order,request.lines(),products);
     em.flush(); return new OrderResponse(order.id,order.total,"Order #"+order.id+" created successfully");
   }
+  private static String orderFingerprint(CreateOrder request){try{String notes=request.notes();StringBuilder s=new StringBuilder().append(request.customerId()).append('|').append(notes==null?-1:notes.length()).append(':');if(notes!=null)s.append(notes);for(LineRequest line:request.lines())s.append('|').append(line.productId()).append(':').append(line.quantity().stripTrailingZeros().toPlainString()).append(':').append(line.unitPrice()==null?"default":line.unitPrice().stripTrailingZeros().toPlainString());return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(s.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));}catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException("Unable to validate the order request",e);}}
   private Map<Long,Product> orderProducts(List<LineRequest> lines){Map<Long,Product> products=new TreeMap<>();for(Long productId:lines.stream().map(LineRequest::productId).distinct().sorted().toList()){Product p=em.find(Product.class,productId,LockModeType.PESSIMISTIC_WRITE);if(p==null||Boolean.TRUE.equals(p.archived))throw new IllegalArgumentException("Product was not found");products.put(productId,p);}return products;}
   private void saveLines(TeaOrder order,List<LineRequest> lines,Map<Long,Product> products){order.total=BigDecimal.ZERO;for(LineRequest input:lines){Product p=products.get(input.productId());BigDecimal price=input.unitPrice()==null?p.price:input.unitPrice();OrderLine l=new OrderLine();l.order=order;l.product=p;l.quantity=input.quantity();l.unitPrice=price;l.lineTotal=price.multiply(input.quantity()).setScale(2,java.math.RoundingMode.HALF_UP);order.total=order.total.add(l.lineTotal);em.persist(l);}}
   private record LockedOrderCustomer(TeaOrder order,Customer previous,Customer replacement){}
@@ -216,7 +221,7 @@ class ApiController {
   }
   @ResponseStatus(HttpStatus.BAD_REQUEST) @ExceptionHandler({IllegalArgumentException.class}) java.util.Map<String,String> invalid(Exception e){return java.util.Map.of("message",e.getMessage());}
 }
-record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@Valid LineRequest> lines){}
+record CreateOrder(@NotNull Long customerId, String notes, @NotEmpty List<@NotNull @Valid LineRequest> lines, java.util.UUID requestId){CreateOrder(Long customerId,String notes,List<LineRequest> lines){this(customerId,notes,lines,null);}}
 record ChangeOrderCustomer(@NotNull Long customerId){}
 record RenameRequest(@NotBlank @Size(max=200) String name){}
 record ProductCategoryRequest(@Size(max=100) String category){}
