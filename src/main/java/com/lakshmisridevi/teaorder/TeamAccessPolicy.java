@@ -13,6 +13,7 @@ final class TeamAccessPolicy {
     if (path.equals("/purchase.html")) return Set.of("PURCHASE");
     if (path.equals("/coming-soon.html")) return Set.of("ATTENDANCE");
     if (path.equals("/stock.html")) return Set.of("STOCK");
+    if (path.equals("/product-history.html")) return Set.of("STOCK", "CREDITORS");
     if (path.equals("/products.html")) return Set.of("PRODUCTS");
     if (path.equals("/debtors.html") || path.equals("/customer-account.html")) return Set.of("DEBTORS");
     if (path.equals("/cash.html")) return Set.of("CASH");
@@ -28,6 +29,7 @@ final class TeamAccessPolicy {
     if (path.matches("/api/stock/purchases/[^/]+/confirm-status")) return Set.of("CREDITORS");
     if (path.startsWith("/api/stock/purchases")) return Set.of("PURCHASE");
     if (path.startsWith("/api/stock/")) return Set.of("STOCK", "CREDITORS");
+    if (path.matches("/api/products/[^/]+/history") && read) return Set.of("STOCK", "CREDITORS");
     if ("POST".equals(method) && (path.equals("/api/products") || path.equals("/api/product-categories"))) return Set.of("PRODUCTS", "PURCHASE");
     if ("PATCH".equals(method) && path.matches("/api/products/[^/]+")) return Set.of("PRODUCTS", "PURCHASE");
     if (path.startsWith("/api/products") || path.startsWith("/api/product-categories")) return read ? Set.of("PRODUCTS", "SALES", "PURCHASE", "STOCK") : Set.of("PRODUCTS");

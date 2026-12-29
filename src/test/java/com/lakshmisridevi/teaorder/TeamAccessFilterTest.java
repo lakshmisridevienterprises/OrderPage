@@ -18,6 +18,11 @@ class TeamAccessFilterTest {
     assertEquals(200,request(f,"POST","/api/products"));assertEquals(200,request(f,"POST","/api/product-categories"));assertEquals(200,request(f,"PATCH","/api/products/4"));assertEquals(403,request(f,"DELETE","/api/products/4"));assertEquals(403,request(f,"PATCH","/api/products/4/category"));assertEquals(403,request(f,"POST","/api/products/4/image"));
   }
   @AfterEach void clear(){SecurityContextHolder.clearContext();}
+  @Test void productHistoryRequiresInventoryPermission() throws Exception {
+    SalesUserRepository users=mock(SalesUserRepository.class);SalesUser user=new SalesUser("product-user","hash");user.allowedModules="PRODUCTS";when(users.findByUsername("product-user")).thenReturn(Optional.of(user));SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("product-user","x",java.util.List.of()));TeamAccessFilter filter=new TeamAccessFilter(users,mock(TeamRoleRepository.class));
+    assertEquals(200,request(filter,"GET","/products.html"));assertEquals(403,request(filter,"GET","/product-history.html"));assertEquals(403,request(filter,"GET","/api/products/1/history"));
+    user.allowedModules="PRODUCTS,STOCK";assertEquals(200,request(filter,"GET","/product-history.html"));assertEquals(200,request(filter,"GET","/api/products/1/history"));
+  }
   @Test void orderPaymentsRequireExplicitLinemanPermission() throws Exception {SalesUserRepository users=mock(SalesUserRepository.class);SalesUser u=new SalesUser("dispatch","hash");u.allowedModules="DISPATCH";when(users.findByUsername("dispatch")).thenReturn(Optional.of(u));SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("dispatch","x",java.util.List.of()));TeamAccessFilter f=new TeamAccessFilter(users,mock(TeamRoleRepository.class));assertEquals(403,request(f,"POST","/api/linemen/orders/5/payment"));u.allowedModules="DISPATCH,LINEMEN";assertEquals(200,request(f,"POST","/api/linemen/orders/5/payment"));assertEquals(200,request(f,"GET","/api/dispatch/linemen"));}
   @Test void enforcesAssignedModulesAndDeniesUnknownApis() throws Exception {
     SalesUserRepository users=mock(SalesUserRepository.class);SalesUser user=new SalesUser("sales-office","hash");user.allowedModules="SALES,PURCHASE,ATTENDANCE,STOCK";

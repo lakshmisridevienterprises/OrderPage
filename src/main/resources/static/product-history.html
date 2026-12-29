@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Product history | Triple ZZZ</title>
+  <link rel="stylesheet" href="/inventory.css"><link rel="stylesheet" href="/logout.css">
+  <script src="/logout.js" defer></script><script src="/product-history.js" defer></script>
+</head>
+<body>
+<header><a href="/"><img class="logo" src="/zzz-logo.jpeg" alt="Triple ZZZ"></a><span class="header-title">PRODUCT HISTORY</span><a href="/products.html">← Products</a></header>
+<main class="wrap">
+  <p class="eyebrow">Inventory / Product ledger</p>
+  <h1 id="productName">Product history</h1>
+  <p id="productDescription" class="lead">Loading product details…</p>
+  <section class="card" aria-label="Stock summary">
+    <div class="grid">
+      <div class="metric"><small>Current stock · all time</small><strong id="currentStock">—</strong></div>
+      <div class="metric"><small>Purchased · selected period</small><strong id="purchased">—</strong></div>
+      <div class="metric"><small>Sold / dispatched · selected period</small><strong id="sold">—</strong></div>
+    </div>
+    <p class="muted">Current stock is not reserved for open orders. Quantities use the product's recorded unit.</p>
+  </section>
+  <section class="card">
+    <h2>Stock movements</h2>
+    <p class="muted">Purchases add stock. Sales appear when an order is dispatched.</p>
+    <div class="grid">
+      <label>From date<input type="date" id="fromDate"></label>
+      <label>To date<input type="date" id="toDate"></label>
+      <label>Movement<select id="movementType"><option value="">All movements</option><option value="PURCHASE">Purchases</option><option value="SALE">Sales</option></select></label>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Date</th><th>Type</th><th>Supplier / customer</th><th>Reference</th><th>Purchased</th><th>Sold</th><th>Price per unit</th><th>Recorded by</th></tr></thead><tbody id="movements"></tbody></table></div>
+    <p id="status" role="status">Loading history…</p>
+  </section>
+</main>
+</body>
+</html>
